@@ -1,3 +1,4 @@
+import {vocabularyWord} from '../../../public/core.js';
 import { env } from 'cloudflare:workers';
 import { getChatGPTUser } from '../../chatgpt-auth';
 const fields=['word','pos','ko','en','example','translation','breakdown'];
@@ -6,6 +7,7 @@ export async function POST(request:Request){
  if(request.headers.get('origin')&&request.headers.get('origin')!==new URL(request.url).origin)return Response.json({error:'Invalid request origin.'},{status:403});
  const text=await request.text();if(text.length>8000)return Response.json({error:'Please use a shorter word and context.'},{status:413});
  let b;try{b=JSON.parse(text);}catch{return Response.json({error:'Invalid request.'},{status:400});}
+ if(typeof b.word==='string')b.word=vocabularyWord(b.word);
  if(typeof b.word!=='string'||! /^[a-z][a-z '\-]{0,79}$/i.test(b.word))return Response.json({error:'Enter an English word or short phrase.'},{status:400});
  const key=(env as unknown as Record<string,string>).OPENAI_API_KEY;
  if(!key)return Response.json({error:'AI is not connected on this deployment yet. Your word bank is safe.'},{status:503});

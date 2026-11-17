@@ -7,3 +7,10 @@ export function parseTable(raw){const out=[];for(const line of raw.split(/\r?\n/
 
 export function needsDetails(c){return ['en','example','translation','breakdown'].some(k=>!c[k]?.trim());}
 export function mergeDetails(card,generated){const next={...card};for(const key of ['pos','ko','en','example','translation','breakdown'])if(!next[key]?.trim())next[key]=generated[key];if(!next.antonyms.length)next.antonyms=generated.antonyms;if(!next.tableSource&&!next.synonyms.length)next.synonyms=generated.synonyms;if(!validCard(next)||needsDetails(next))throw Error('The generated entry is incomplete. Please try again.');next.enrichmentPending=false;return next;}
+
+// School tables annotate inflections as "base → form". Keep the studied form.
+export function vocabularyWord(value){
+ const text=String(value).trim().toLowerCase().replace(/[’‘]/g,"'");
+ const parts=text.split(/\s*(?:→|->|⇒)\s*/);
+ return parts.length>1&&parts.every(p=>/^[a-z][a-z '\-]{0,79}$/.test(p))?parts.at(-1):text;
+}
