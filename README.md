@@ -1,4 +1,7 @@
-# GRE Pocket
+# GRE_vocab — GRE Pocket
+
+Vocabulary app purely for GRE self-studying.
+
 
 Private, iPhone-focused Korean/English vocabulary app. Launch `/study.html`.
 
