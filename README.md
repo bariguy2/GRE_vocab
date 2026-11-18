@@ -27,3 +27,5 @@ Only the OpenAI API credential is required. There is no class login dependency.
 Data belongs to this browser/device. Export backups regularly; clearing browser
 storage removes cards and review history. The hosting project ID is in
 `.openai/hosting.json`; preserve its owner-private audience.
+
+Batch entry accepts commas, semicolons, or new lines (up to 20 new words per batch). Existing and repeated words are skipped before generation and again on saving. Completed previews survive request errors. Save all previews together or select individual entries. Each generated entry includes a separate How to remember section; old entries remain valid and can fill missing memory tips using the bank's enrichment action.

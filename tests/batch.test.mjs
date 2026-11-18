@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {planWordBatch,appendNewCards,validCard,needsDetails,mergeDetails} from '../public/core.js';
+const card={word:'probity',pos:'n.',ko:'청렴',en:'honesty',example:'She showed probity.',translation:'그녀는 청렴했다.',breakdown:'Latin probitas',synonyms:['integrity'],antonyms:[],question:'',note:'keep',due:10,interval:7,reviews:4};
+test('batch parsing skips saved and repeated words while retaining phrases',()=>{const p=planWordBatch('PROBITY, trenchant; Trenchant\nderive   from\nexpedient',[card]);assert.deepEqual(p.words,['trenchant','derive from','expedient']);assert.deepEqual(p.skipped,['probity','trenchant']);assert.deepEqual(p.invalid,[]);});
+test('invalid entries are reported instead of silently changed',()=>{assert.deepEqual(planWordBatch('hello, 123, a/b').invalid,['123','a/b']);});
+test('saving batches is idempotent and never overwrites existing notes or progress',()=>{const next=appendNewCards([card],[{...card,word:' PROBITY ',note:'wrong'}, {...card,word:'Trenchant'}, {...card,word:'trenchant'}]);assert.equal(next.length,2);assert.equal(next[0],card);assert.equal(next[1].word,'trenchant');assert.deepEqual(appendNewCards(next,next),next);assert.equal(card.note,'keep');});
+test('old backups remain valid and memory tips can be added without losing details',()=>{assert.ok(validCard(card));assert.ok(needsDetails(card));const next=mergeDetails(card,{...card,memoryTip:'Recall an honest judge.'});assert.equal(next.memoryTip,'Recall an honest judge.');assert.equal(next.note,'keep');assert.equal(next.reviews,4);assert.equal(needsDetails(next),false);assert.equal(mergeDetails(next,{...card,memoryTip:'replace'}).memoryTip,next.memoryTip);});
