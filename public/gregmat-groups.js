@@ -40,3 +40,4 @@ const membership=new Map();
 for(const group of gregmatGroups)for(const word of group.words)membership.set(word,[...(membership.get(word)||[]),group.id]);
 export function groupsForWord(word){const normalized=String(word).trim().toLowerCase().replace(/\s+/g,' ');return [...(membership.get(normalized)||[])];}
 export function inGroup(card,group){return !group||groupsForWord(card.word).includes(Number(group));}
+export function inStudySelection(card,group,starredOnly=false){return inGroup(card,group)&&(!starredOnly||card.starred===true);}
