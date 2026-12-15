@@ -13,13 +13,15 @@ async function engine(cache){
  const stream=response.body.pipeThrough(new DecompressionStream('gzip'));
  return WebAssembly.compile(await new Response(stream).arrayBuffer());
 }
-self.onmessage=async ({data:{tracks,natural}})=>{
+self.onmessage=async ({data:{tracks,natural,start=0}})=>{
  try{
   const cache=await caches.open(natural?'pocket-marin-1':'pocket-speech-1').catch(()=>null);
   const clips=new Array(tracks.length);
   let module,completed=0;
   // Network requests can overlap. Local synthesis uses a single WASM engine.
-  const failures=await runGenerationPool(tracks,async ({word,meaning},index)=>{
+  const order=tracks.map((_,i)=>(start+i)%tracks.length);
+  const failures=await runGenerationPool(order,async index=>{
+   const {word,meaning}=tracks[index];
    const text=word+'. '+meaning.replace(/[.!?]+$/,'')+'.';
    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
    const key='/speech-cache/'+Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
@@ -41,8 +43,9 @@ self.onmessage=async ({data:{tracks,natural}})=>{
    }
    clips[index]=clip;
    completed++;
-   if(natural||completed%5===0||completed===1)postMessage({count:completed});
-  },natural?4:1);
+   if(natural)postMessage({count:completed,index,clip});
+   else if(completed%5===0||completed===1)postMessage({count:completed});
+  },natural?10:1);
   if(failures.length)throw failures[0].error;
   postMessage({clips,...makeRecording(clips,natural?24000:16000)});
  }catch(e){postMessage({error:natural?e.message:'Could not prepare audio. Check your connection and available storage, then try again.'})}

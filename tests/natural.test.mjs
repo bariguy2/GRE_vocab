@@ -23,8 +23,8 @@ test('natural samples are reused in playlists and preserve 24 kHz playback and t
  assert.equal(messages.at(-1).error,'Limit reached');
 });
 
-test('Marin overlaps four requests, keeps playlist order and resumes after a rate limit',async()=>{
- const tracks=Array.from({length:9},(_,i)=>({word:'word'+i,meaning:'meaning'}));
+test('Marin overlaps ten requests, keeps playlist order and resumes after a rate limit',async()=>{
+ const tracks=Array.from({length:23},(_,i)=>({word:'word'+i,meaning:'meaning'}));
  const saved=new Map(),messages=[];
  globalThis.self=globalThis;
  globalThis.caches={open:async()=>({match:async k=>saved.get(k)?.clone(),put:async(k,v)=>saved.set(k,v)})};
@@ -36,7 +36,7 @@ test('Marin overlaps four requests, keeps playlist order and resumes after a rat
   const i=Number(JSON.parse(opts.body).word.slice(4));
   calls.push(i);
   peak=Math.max(peak,++active);
-  await new Promise(resolve=>setTimeout(resolve,i===0?2:20-i));
+  await new Promise(resolve=>setTimeout(resolve,i===0?2:40-i));
   active--;
   if(limited&&i===0)return new Response(JSON.stringify({error:'Rate limited'}),{status:429});
   return new Response(new Uint8Array(4800).fill(i),{headers:{'Content-Type':'application/octet-stream'}});
@@ -44,14 +44,14 @@ test('Marin overlaps four requests, keeps playlist order and resumes after a rat
  const run=()=>self.onmessage({data:{tracks,natural:true}});
  await run();
  assert.equal(messages.at(-1).error,'Rate limited');
- assert.equal(peak,4);
- assert.equal(calls.length,4);
- assert.equal(saved.size,3);
+ assert.equal(peak,10);
+ assert.equal(calls.length,10);
+ assert.equal(saved.size,9);
  limited=false;messages.length=0;
  await run();
- assert.equal(calls.length,10);
- assert.equal(peak,4);
- assert.deepEqual(messages.slice(0,-1).map(m=>m.count),[1,2,3,4,5,6,7,8,9]);
+ assert.equal(calls.length,24);
+ assert.equal(peak,10);
+ assert.deepEqual(messages.slice(0,-1).map(m=>m.count),tracks.map((_,i)=>i+1));
  const {clips}=messages.at(-1);
- assert.deepEqual(await Promise.all(clips.map(async c=>new Uint8Array(await c.arrayBuffer())[0])),[0,1,2,3,4,5,6,7,8]);
+ assert.deepEqual(await Promise.all(clips.map(async c=>new Uint8Array(await c.arrayBuffer())[0])),tracks.map((_,i)=>i));
 });
