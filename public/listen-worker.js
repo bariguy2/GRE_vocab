@@ -12,9 +12,9 @@ async function engine(cache){
  const stream=response.body.pipeThrough(new DecompressionStream('gzip'));
  return WebAssembly.compile(await new Response(stream).arrayBuffer());
 }
-self.onmessage=async ({data:tracks})=>{
+self.onmessage=async ({data:{tracks,natural}})=>{
  try{
-  const cache=await caches.open('pocket-speech-1').catch(()=>null);
+  const cache=await caches.open(natural?'pocket-marin-1':'pocket-speech-1').catch(()=>null);
   const clips=[];
   let module;
   for(const {word,meaning} of tracks){
@@ -22,6 +22,15 @@ self.onmessage=async ({data:tracks})=>{
    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
    const key='/speech-cache/'+Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
    let clip=await (await cache?.match(key))?.blob();
+   if(!clip&&natural){
+    if(!cache)throw Error('Enable browser storage to save natural audio.');
+    const response=await fetch('/api/speech',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({word,meaning})});
+    if(!response.ok)throw Error((await response.json().catch(()=>null))?.error||'Open online and sign in to prepare natural audio.');
+    if(!response.headers.get('Content-Type')?.includes('application/octet-stream'))throw Error('Please sign in again to prepare natural audio.');
+    clip=await response.blob();
+    if(clip.size<4800||clip.size%2)throw Error('Incomplete audio. Try again.');
+    await cache.put(key,new Response(clip)).catch(()=>{throw Error('Storage full. Free space before preparing more audio.')});
+   }
    if(!clip){
     module??=await engine(cache);
     const wav=speak(module,text);
@@ -29,8 +38,8 @@ self.onmessage=async ({data:tracks})=>{
     try{await cache?.put(key,new Response(clip))}catch{}
    }
    clips.push(clip);
-   if(clips.length%5===0||clips.length===1)postMessage({count:clips.length});
+   if(natural||clips.length%5===0||clips.length===1)postMessage({count:clips.length});
   }
-  postMessage({clips,...makeRecording(clips)});
- }catch(e){postMessage({error:'Could not prepare audio. Check your connection and available storage, then try again.'})}
+  postMessage({clips,...makeRecording(clips,natural?24000:16000)});
+ }catch(e){postMessage({error:natural?e.message:'Could not prepare audio. Check your connection and available storage, then try again.'})}
 };

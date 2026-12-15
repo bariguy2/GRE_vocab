@@ -22,17 +22,17 @@ export function playlist(bank,scope,order=[]){
  return kept.concat(fresh);
 }
 
-export function makeRecording(clips){
- const offsets=[],parts=[],gap=new Uint8Array(40000);
+export function makeRecording(clips,rate=16000){
+ const offsets=[],parts=[],gap=new Uint8Array(rate*2.5);
  let size=0;
  for(const clip of clips){
-  offsets.push(size/32000);
+  offsets.push(size/(rate*2));
   parts.push(clip,gap);
   size+=clip.size+gap.length;
  }
  const header=new ArrayBuffer(44),v=new DataView(header);
  for(const [i,s] of [[0,'RIFF'],[8,'WAVEfmt '],[36,'data']])new Uint8Array(header,i,s.length).set(new TextEncoder().encode(s));
- for(const [i,n] of [[4,size+36],[16,16],[24,16000],[28,32000],[40,size]])v.setUint32(i,n,true);
+ for(const [i,n] of [[4,size+36],[16,16],[24,rate],[28,rate*2],[40,size]])v.setUint32(i,n,true);
  for(const [i,n] of [[20,1],[22,1],[32,2],[34,16]])v.setUint16(i,n,true);
  return {offsets,blob:new Blob([header,...parts],{type:'audio/wav'})};
 }
