@@ -19,3 +19,15 @@
 .search-field{position:relative}.search-field input{padding-right:52px}.search-field input::-webkit-search-cancel-button{appearance:none;-webkit-appearance:none}.search-field #clear-search{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:44px;height:44px;display:flex;align-items:center;justify-content:center;border:0;border-radius:9px;background:transparent;color:var(--muted);font-size:28px;line-height:1}.search-field #clear-search[hidden]{display:none}.search-field #clear-search:active{background:#e9ecdf}
 
 #more-results{margin-top:16px}#more-results[hidden]{display:none}#search-count{font-size:14px;min-height:22px;margin:10px 0}
+.player{text-align:center;padding:24px 16px;margin:20px 0 14px;overflow-wrap:anywhere}
+.player h1{margin:22px 0 8px;font-size:clamp(26px,8vw,40px)}
+#listen-meaning{min-height:3.2em;color:#e7eee8;margin:0 6px 12px}
+#listen-position{accent-color:var(--lime);padding:0;border:0;height:32px;width:94%;background:transparent}
+.transport,.listen-options{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.transport{margin-top:12px}
+.transport button:not(.primary){background:none;border:none;color:white;min-width:46px;height:48px;font-size:20px}
+#listen-play{flex:1;max-width:180px;padding:12px 4px}
+.listen-options>*{font-size:14px;min-height:46px;padding:8px;flex:1}
+.listen-options select{max-width:86px;padding-right:22px}
+#listen-status{font-size:15px;margin:18px 0}
+nav button{padding-inline:1px}
