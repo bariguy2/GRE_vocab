@@ -1,5 +1,6 @@
 import {speak} from './voice.js';
 import {makeRecording} from './playlist.js';
+import {runGenerationPool} from './generation.js';
 
 async function engine(cache){
  const file='/flite.bin';
@@ -15,9 +16,10 @@ async function engine(cache){
 self.onmessage=async ({data:{tracks,natural}})=>{
  try{
   const cache=await caches.open(natural?'pocket-marin-1':'pocket-speech-1').catch(()=>null);
-  const clips=[];
-  let module;
-  for(const {word,meaning} of tracks){
+  const clips=new Array(tracks.length);
+  let module,completed=0;
+  // Network requests can overlap. Local synthesis uses a single WASM engine.
+  const failures=await runGenerationPool(tracks,async ({word,meaning},index)=>{
    const text=word+'. '+meaning.replace(/[.!?]+$/,'')+'.';
    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
    const key='/speech-cache/'+Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
@@ -37,9 +39,11 @@ self.onmessage=async ({data:{tracks,natural}})=>{
     clip=new Blob([wav.subarray(44)]);
     try{await cache?.put(key,new Response(clip))}catch{}
    }
-   clips.push(clip);
-   if(natural||clips.length%5===0||clips.length===1)postMessage({count:clips.length});
-  }
+   clips[index]=clip;
+   completed++;
+   if(natural||completed%5===0||completed===1)postMessage({count:completed});
+  },natural?4:1);
+  if(failures.length)throw failures[0].error;
   postMessage({clips,...makeRecording(clips,natural?24000:16000)});
  }catch(e){postMessage({error:natural?e.message:'Could not prepare audio. Check your connection and available storage, then try again.'})}
 };
