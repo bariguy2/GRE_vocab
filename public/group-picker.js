@@ -12,7 +12,7 @@ export function groupLabel(scope,stars=false){
  return (stars?'★ ':'')+(ids.length===1?'Group ':'Groups ')+ranges.join(', ');
 }
 export function picker(label,scope,stars){
- return '<label for="choose-groups">'+label+'</label><button class="group-choice full" id="choose-groups" aria-haspopup="dialog"><span>'+groupLabel(scope,stars)+'</span><span>Choose</span></button>';
+ return '<button class="group-choice full" id="choose-groups" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m4 0h9M3 17h9m4 0h5"/><circle cx="10" cy="7" r="2.5"/><circle cx="14" cy="17" r="2.5"/></svg><span><small>'+label+'</small>'+groupLabel(scope,stars)+'</span><span>Choose</span></button>';
 }
 export function bindPicker(bank,scope,stars,apply){
  document.getElementById('choose-groups').onclick=()=>{
@@ -27,12 +27,13 @@ export function bindPicker(bank,scope,stars,apply){
   const dialog=document.createElement('dialog');
   dialog.className='groups-modal';
   dialog.setAttribute('aria-label','Choose groups');
-  dialog.innerHTML=`<div class="group-body"><h2>Choose groups</h2>
-   <button class="secondary full" id="all-groups">All saved words</button>
-   <label class="star-filter"><input type="checkbox" id="only-stars" ${stars?'checked':''}>Starred words only</label>
+  dialog.innerHTML=`<div class="sheet-head"><h2>Choose groups</h2><button id="close-groups" aria-label="Close without applying" autofocus>×</button></div>
+   <div class="group-body">
+   <div class="scope-tools"><button id="all-groups">All words</button>
+   <label class="star-filter"><input type="checkbox" id="only-stars" ${stars?'checked':''}>Starred only</label></div>
    <div class="range-tools"><label>From<select id="range-from">${options}</select></label><label>To<select id="range-to">${options}</select></label><button class="secondary" id="add-range">Add range</button></div>
-   <p class="help">Tap individual groups or add a range. With no groups selected, all saved words are included.</p>
-   <div class="group-grid">${gregmatGroups.map(({id})=>'<button data-group-id="'+id+'" aria-label="Group '+id+', '+(counts.get(id)||0)+' saved">'+id+'<small>'+(counts.get(id)||0)+' saved</small></button>').join('')}</div></div>
+   <p class="help">Tap groups to select or remove them.</p>
+   <div class="pick-grid">${gregmatGroups.map(({id})=>'<button data-group-id="'+id+'" aria-label="Group '+id+', '+(counts.get(id)||0)+' saved">'+id+'<small>'+(counts.get(id)||0)+' saved</small></button>').join('')}</div></div>
    <div class="group-footer"><p id="group-summary" role="status"></p><div><button class="secondary" id="cancel-groups">Cancel</button><button id="apply-groups" class="primary">Apply</button></div></div>`;
   document.body.append(dialog);
   const get=id=>dialog.querySelector('#'+id);
@@ -42,7 +43,9 @@ export function bindPicker(bank,scope,stars,apply){
   const update=()=>{
    for(const b of buttons)b.setAttribute('aria-pressed',selected.has(+b.dataset.groupId));
    const n=entries.filter(e=>(!star.checked||e.star)&&(!selected.size||e.ids.some(id=>selected.has(id)))).length;
-   get('group-summary').textContent=groupLabel(value(),star.checked)+' · '+n+' words';
+   get('all-groups').setAttribute('aria-pressed',!selected.size&&!star.checked);
+   get('group-summary').textContent=groupLabel(value(),star.checked);
+   get('apply-groups').textContent='Apply · '+n.toLocaleString('en-US')+(n===1?' word':' words');
   };
   get('all-groups').onclick=()=>{selected.clear();star.checked=false;update()};
   star.onchange=update;
@@ -58,6 +61,12 @@ export function bindPicker(bank,scope,stars,apply){
    update();
   };
   dialog.onclose=()=>dialog.remove();
+  get('close-groups').onclick=()=>dialog.close();
+  dialog.onclick=e=>{
+   if(e.target!==dialog)return;
+   const r=dialog.getBoundingClientRect();
+   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();
+  };
   get('cancel-groups').onclick=()=>dialog.close();
   get('apply-groups').onclick=()=>{
    dialog.close();

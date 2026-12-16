@@ -36,10 +36,10 @@ export function quizPage(bank,setPage,esc,scope,stars){
  const enabled=cards.length>0&&available>=2;
  setPage(`<p class="eyebrow">Test your recall</p><h1>Quiz</h1>
  ${picker('Quiz collection',scope,stars)}
- <section class="hero"><p class="eyebrow">English meanings</p><div class="count">${cards.length}</div>
- <p>${cards.length?'Choose the meaning of each word in random order.':'No saved words with English definitions in this selection.'}</p>
+ <section class="hero quiz-start"><p class="eyebrow">English meanings</p><div class="count">${cards.length}</div>
+ <p>${cards.length?'words in random order':'No saved words with English definitions in this selection.'}</p>
  <button class="primary full" id="start-quiz" ${enabled?'':'disabled'}>Start quiz</button></section>
- <p class="muted">${!enabled?'Save words with at least two different definitions to play. ':''}Quiz results do not change your review schedule.</p>
+ <p class="muted">${!enabled?'Save words with at least two different definitions to play. ':''}Quiz scores are separate from your review schedule.</p>
  <button class="secondary full" data-go="groups">Import GregMat groups</button>`);
  bindPicker(bank,scope,stars,(s,f)=>quizPage(bank,setPage,esc,s,f));
  get('start-quiz').onclick=()=>start(cards);

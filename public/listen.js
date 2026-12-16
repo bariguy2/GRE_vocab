@@ -28,7 +28,7 @@ function display(){
  $('listen-sample').hidden=!natural||!!recording;
  $('listen-sample').disabled=!t||!!worker;
  $('listen-sample').textContent=sample?'Play sample':'Prepare 1-word sample';
- $('listen-cost').textContent=natural?'AI voice by OpenAI. Each uncached word and meaning is sent to OpenAI and billed to your API account. Saved clips replay free.':'Offline voice · Free after a 15 MB download.';
+ $('listen-cost').textContent=natural?'OpenAI charges for each new word and meaning sent for narration. Cached audio replays free.':'Offline voice · Free after a 15 MB download.';
  $('listen-repeat').textContent=one?'Repeat word':'Repeat all';
  for(const id of ['play','shuffle','position','prev','next','repeat'])$('listen-'+id).disabled=!t||!!worker&&!(id==='play'||recording&&['prev','next'].includes(id));
 }
@@ -162,18 +162,18 @@ function reset(bank,order=[],word){
 export function listenPage(bank,setPage){
  if(!bankRef)reset(bank,saved.order,saved.word);
  else if(bankRef!==bank&&audio.paused&&!worker)reset(bank,tracks.map(t=>t.word),tracks[index]?.word);
- setPage(`<p class="eyebrow">Hands-free study</p><h1>Listen</h1>
+ setPage(`<p class="eyebrow">Audio practice</p><h1>Listen</h1>
  ${picker('Playlist',scope,stars)}
- <label for="listen-voice">Voice</label><select id="listen-voice"><option value="natural">Marin · Natural English</option><option value="local">Original · Offline</option></select>
- <p id="listen-cost" class="help"></p>
- <button class="secondary full" id="listen-sample"></button>
  <section class="hero player"><p id="listen-count" class="eyebrow"></p>
  <h1 id="listen-word"></h1><p id="listen-meaning"></p>
  <input id="listen-position" aria-label="Word position" type="range" min="1" step="1">
  <div class="transport"><button id="listen-prev" aria-label="Previous word">|◀︎</button><button id="listen-play" class="primary"></button><button id="listen-next" aria-label="Next word">▶︎|</button></div></section>
  <div class="listen-options"><button class="secondary" id="listen-shuffle">Shuffle</button><button class="secondary" id="listen-repeat"></button>
  <select id="listen-speed" aria-label="Playback speed">${[0.75,1,1.25,1.5,1.75,2].map(r=>'<option value="'+r+'">'+r+'×</option>').join('')}</select></div>
- <p role="status" id="listen-status"></p><button class="secondary full" id="listen-cancel" hidden>Cancel preparation</button><p class="muted">Each word plays once, followed by a saved synonym or its English meaning. Listening keeps your review schedule unchanged.</p>`);
+ <p role="status" id="listen-status"></p><button class="secondary full" id="listen-cancel" hidden>Cancel preparation</button><section class="card voice-card"> <label for="listen-voice">Voice</label><select id="listen-voice"><option value="natural">Marin · Natural English</option><option value="local">Original · Offline</option></select>
+ <p id="listen-cost" class="help"></p>
+ <button class="secondary full" id="listen-sample"></button>
+</section>`);
  $('listen-voice').value=natural?'natural':'local';
  $('listen-voice').onchange=e=>{release();natural=e.target.value==='natural';remember();display()};
  $('listen-sample').onclick=async()=>{
