@@ -1,5 +1,5 @@
 import {playlist,makeRecording} from './playlist.js';
-import {gregmatGroups,groupsForWord} from './gregmat-groups.js';
+import {picker,bindPicker} from './group-picker.js';
 
 const audio=new Audio(),key='gre-listen-v1', $=id=>document.getElementById(id);
 audio.loop=true;
@@ -7,9 +7,9 @@ let saved={};
 try{saved=JSON.parse(localStorage.getItem(key))||{}}catch{}
 let ready=[],pending=null,waiting=false,progress='';
 let natural=saved.natural!==false,sample=null;
-let scope=saved.scope||'',rate=saved.rate||1,tracks=[],index=0,recording,worker,one=false,status='',url,bankRef;
+let stars=saved.scope==='stars'||!!saved.stars,scope=saved.scope==='stars'?'':saved.scope||'',rate=saved.rate||1,tracks=[],index=0,recording,worker,one=false,status='',url,bankRef;
 function remember(){
- try{localStorage.setItem(key,JSON.stringify({scope,rate,natural,order:tracks.map(t=>t.word),word:tracks[index]?.word}))}catch{}
+ try{localStorage.setItem(key,JSON.stringify({scope,stars,rate,natural,order:tracks.map(t=>t.word),word:tracks[index]?.word}))}catch{}
 }
 function display(){
  const t=tracks[index];
@@ -155,19 +155,15 @@ function prepare(preview=false){
 }
 function reset(bank,order=[],word){
  release();
- tracks=playlist(bank,scope,order);
+ tracks=playlist(bank,scope,order,stars);
  index=Math.max(0,tracks.findIndex(t=>t.word===word));
  bankRef=bank;remember();
 }
 export function listenPage(bank,setPage){
  if(!bankRef)reset(bank,saved.order,saved.word);
  else if(bankRef!==bank&&audio.paused&&!worker)reset(bank,tracks.map(t=>t.word),tracks[index]?.word);
- const counts={};
- for(const c of bank)for(const g of groupsForWord(c.word))counts[g]=(counts[g]||0)+1;
  setPage(`<p class="eyebrow">Hands-free study</p><h1>Listen</h1>
- <label for="listen-scope">Playlist</label><select id="listen-scope">
- <option value="">All saved words · ${bank.length}</option><option value="stars">Starred words · ${bank.filter(c=>c.starred).length}</option>
- ${gregmatGroups.map(g=>'<option value="'+g.id+'">Group '+g.id+' · '+(counts[g.id]||0)+'</option>').join('')}</select>
+ ${picker('Playlist',scope,stars)}
  <label for="listen-voice">Voice</label><select id="listen-voice"><option value="natural">Marin · Natural English</option><option value="local">Original · Offline</option></select>
  <p id="listen-cost" class="help"></p>
  <button class="secondary full" id="listen-sample"></button>
@@ -185,8 +181,7 @@ export function listenPage(bank,setPage){
   sample.currentTime=0;sample.playbackRate=rate;
   try{await sample.play()}catch{status='Tap Play sample to retry.';display()}
  };
- $('listen-scope').value=scope;
- $('listen-scope').onchange=e=>{scope=e.target.value;reset(bank);display()};
+ bindPicker(bank,scope,stars,(s,f)=>{scope=s;stars=f;reset(bank);listenPage(bank,setPage)});
  $('listen-speed').value=rate;
  $('listen-speed').onchange=e=>{rate=Number(e.target.value);audio.defaultPlaybackRate=audio.playbackRate=rate;remember()};
  $('listen-cancel').onclick=()=>{release();display()};
@@ -197,7 +192,7 @@ export function listenPage(bank,setPage){
  $('listen-repeat').onclick=()=>{const playing=!audio.paused;useFull();one=!one;if(recording){loadTrack();if(playing)play()}display()};
  $('listen-shuffle').onclick=()=>{
   useFull();const playing=!audio.paused,clips=recording&&new Map(tracks.map((t,i)=>[t.word,recording.clips[i]]));
-  tracks=playlist(bank,scope);index=0;
+  tracks=playlist(bank,scope,[],stars);index=0;
   if(clips&&tracks.length&&tracks.every(t=>clips.has(t.word))&&bank===bankRef){
    const next=tracks.map(t=>clips.get(t.word));recording={clips:next,...makeRecording(next,natural?24000:16000)};loadTrack();if(playing)play();
   }else reset(bank,tracks.map(t=>t.word));

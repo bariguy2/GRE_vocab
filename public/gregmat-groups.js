@@ -39,5 +39,9 @@ export const gregmatGroups=rows.map((row,i)=>({id:i+1,words:row.split(' ').map(w
 const membership=new Map();
 for(const group of gregmatGroups)for(const word of group.words)membership.set(word,[...(membership.get(word)||[]),group.id]);
 export function groupsForWord(word){const normalized=String(word).trim().toLowerCase().replace(/\s+/g,' ');return [...(membership.get(normalized)||[])];}
-export function inGroup(card,group){return !group||groupsForWord(card.word).includes(Number(group));}
+export function inGroup(card,group){
+ if(!group)return true;
+ const ids=groupsForWord(card.word);
+ return String(group).split(',').some(id=>ids.includes(Number(id)));
+}
 export function inStudySelection(card,group,starredOnly=false){return inGroup(card,group)&&(!starredOnly||card.starred===true);}

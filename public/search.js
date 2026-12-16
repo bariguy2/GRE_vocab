@@ -13,6 +13,6 @@ export function createBankIndex(bank){
  return {byWord,groupCounts,entries};
 }
 export function searchBank(index,query='',group='',starredOnly=false){
- const q=String(query).toLowerCase(),id=Number(group);
- return index.entries.filter(e=>(!group||e.groups.includes(id))&&(!starredOnly||e.card.starred===true)&&e.text.includes(q)).map(e=>e.card);
+ const q=String(query).toLowerCase(),ids=new Set(String(group).split(',').map(Number));
+ return index.entries.filter(e=>(!group||e.groups.some(id=>ids.has(id)))&&(!starredOnly||e.card.starred===true)&&e.text.includes(q)).map(e=>e.card);
 }

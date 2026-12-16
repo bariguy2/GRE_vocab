@@ -1,11 +1,11 @@
 import {normalizeWord} from './core.js';
 import {inStudySelection} from './gregmat-groups.js';
 
-export function playlist(bank,scope,order=[]){
+export function playlist(bank,scope,order=[],stars=false){
  const saved=new Set(bank.map(c=>normalizeWord(c.word)));
  const tracks=[];
  for(const card of bank){
-  if(!inStudySelection(card,scope==='stars'?'':scope,scope==='stars'))continue;
+  if(!inStudySelection(card,scope==='stars'?'':scope,stars||scope==='stars'))continue;
   const word=normalizeWord(card.word);
   const synonym=card.synonyms.map(normalizeWord).find(s=>s!==word&&saved.has(s));
   const meaning=synonym||card.en.split(/[;\n]|[.!?](?:\s|$)/)[0].trim()||card.synonyms.find(s=>s.trim());
