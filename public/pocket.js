@@ -47,11 +47,12 @@ try{const v=JSON.parse(localStorage.getItem(KEY)||'[]');if(!Array.isArray(v)||!v
 function save(next){if(loadError)throw Error('Stored data could not be read. Export a raw backup in Settings before restoring a valid backup.');localStorage.setItem(KEY,JSON.stringify(next));bank=next;}
 function notice(s){$('#notice').textContent=s;$('#notice').classList.add('show');clearTimeout(notice.timer);notice.timer=setTimeout(()=>$('#notice').classList.remove('show'),7000);}
 function due(){return bank.filter(c=>matchesStudy(c)&&c.due<=Date.now()).sort((a,b)=>a.due-b.due);}
+const pages=$('#pages');
 function setPage(html){cancelAnimationFrame(searchFrame);searchFrame=0;$('#main').innerHTML=html;document.querySelectorAll('nav button,.settings-link').forEach(b=>{
  const current=(b.dataset.tab||b.dataset.go)===tab;
  b.classList.toggle('active',current);
  if(current)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
-});window.scrollTo(0,0);}
+});pages.scrollTop=0;}
 function empty(){return '<div class="empty"><div class="glyph">Aa</div><h2>A little every day.</h2><p class="muted">아직 저장한 단어가 없어요.<br>기억하고 싶은 영어 단어를 직접 담아보세요.</p><button class="secondary" data-go="add">Add your first words ＋</button></div>';}
 function row(c){return `<div class="saved-word-row"><button class="word-row" data-word="${esc(c.word)}"><div class="row"><b>${esc(c.word)}</b><span class="badge">${c.due<=Date.now()?'Due':c.interval>=7?'Growing':'Learning'}</span></div><small>${esc(c.ko)}</small></button>${starButton(c)}</div>`;}
 function render(){if(tab==='home'){
@@ -146,7 +147,7 @@ function starButton(card){
 }
 function changeStar(word){
  const current=bank.find(c=>c.word===word);if(!current)return;
- const y=window.scrollY;
+ const y=pages.scrollTop;
  try{
   const previous=bank;
   save(bank.map(c=>c.word===word?toggleStar(c):c));
@@ -154,7 +155,7 @@ function changeStar(word){
   if($('#reveal')||document.querySelector('[data-grade]'))review();
   else if($('#edit'))showWord(word);
   else render();
-  window.scrollTo(0,y);
+  pages.scrollTop=y;
   [...document.querySelectorAll('[data-star]')].find(b=>b.dataset.star===word)?.focus({preventScroll:true});
  }catch(e){notice(e.message);}
 }
@@ -173,11 +174,11 @@ function bankPage(){
  clear.onclick=()=>{cancelAnimationFrame(searchFrame);input.value='';composing=false;filter();input.focus();};
  more.onclick=()=>{limit+=60;paint();};
  results.addEventListener('click',e=>{
-  if(e.target.closest('[data-word],[data-star]'))bankReturn={query:input.value,limit,y:window.scrollY};
+  if(e.target.closest('[data-word],[data-star]'))bankReturn={query:input.value,limit,y:pages.scrollTop};
  });
  const previous=bankReturn;bankReturn=null;
  input.value=previous?.query||'';
  filter(previous?.limit);bindGroupPicker();
- if(previous)window.scrollTo(0,previous.y);
+ if(previous)pages.scrollTop=previous.y;
  if($('#complete-bank'))$('#complete-bank').onclick=async e=>{await task(e.target,()=>enrichWords(bank.filter(needsDetails).map(c=>c.word),e.target));render();};
 }
