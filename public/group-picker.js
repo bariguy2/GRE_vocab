@@ -39,6 +39,14 @@ export function bindPicker(bank,scope,stars,apply){
   const get=id=>dialog.querySelector('#'+id);
   const buttons=dialog.querySelectorAll('[data-group-id]');
   const star=get('only-stars');
+  // Show the first contiguous interval without filling gaps in a multi-range selection.
+  if(selected.size){
+   const first=Math.min(...selected);
+   let last=first;
+   while(selected.has(last+1))last++;
+   get('range-from').value=String(first);
+   get('range-to').value=String(last);
+  }
   const value=()=>[...selected].sort((a,b)=>a-b).join(',');
   const update=()=>{
    for(const b of buttons)b.setAttribute('aria-pressed',selected.has(+b.dataset.groupId));

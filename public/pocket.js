@@ -8,10 +8,32 @@ import {planCollectionImport} from './collection.js';
 import {createBankIndex,searchBank} from './search.js';
 let indexedBank=null,cachedBankIndex=null,searchFrame=0;
 function bankIndex(){if(indexedBank!==bank){cachedBankIndex=createBankIndex(bank);indexedBank=bank;}return cachedBankIndex;}
-let selectedGroup='',starredOnly=false;
-function matchesStudy(c){return inStudySelection(c,selectedGroup,starredOnly);}
-function groupPicker(){return picker('Study collection',selectedGroup,starredOnly);}
-function bindGroupPicker(){bindPicker(bank,selectedGroup,starredOnly,(s,f)=>{selectedGroup=s;starredOnly=f;render()});}
+const selectionKey='gre-pocket-selections-v1';
+const selections={home:{scope:'',stars:false}};
+try{
+ const stored=JSON.parse(localStorage.getItem(selectionKey));
+ for(const name of ['home','bank']){
+  const pref=stored?.[name];
+  if(typeof pref?.scope==='string'&&typeof pref.stars==='boolean'&&
+   (!pref.scope||pref.scope.split(',').every(id=>gregmatGroups.some(g=>String(g.id)===id)))){
+   selections[name]=pref;
+  }
+ }
+}catch{}
+// The bank follows Today until the user chooses a separate filter there.
+function selection(){return tab==='bank'&&selections.bank?selections.bank:selections.home}
+function saveSelection(name,scope,stars){
+ selections[name]={scope,stars};
+ try{localStorage.setItem(selectionKey,JSON.stringify(selections))}catch{
+  notice('Your selection will last until you close the app.');
+ }
+}
+function matchesStudy(c){const {scope,stars}=selection();return inStudySelection(c,scope,stars);}
+function groupPicker(){const {scope,stars}=selection();return picker('Study collection',scope,stars);}
+function bindGroupPicker(){
+ const {scope,stars}=selection();
+ bindPicker(bank,scope,stars,(s,f)=>{saveSelection(tab,s,f);render()});
+}
 function startReview(words){
  queue=words.map(c=>c.word);
  // Shuffle only when a session starts; revealing and rating keep this order.
@@ -34,7 +56,7 @@ function empty(){return '<div class="empty"><div class="glyph">Aa</div><h2>A lit
 function row(c){return `<div class="saved-word-row"><button class="word-row" data-word="${esc(c.word)}"><div class="row"><b>${esc(c.word)}</b><span class="badge">${c.due<=Date.now()?'Due':c.interval>=7?'Growing':'Learning'}</span></div><small>${esc(c.ko)}</small></button>${starButton(c)}</div>`;}
 function render(){if(tab==='home'){
  const d=due(),today=new Date(),reviewed=bank.filter(c=>c.lastReview&&new Date(c.lastReview).toDateString()===today.toDateString()).length;
- const filtered=selectedGroup||starredOnly,all=bank.filter(matchesStudy);
+ const filtered=selections.home.scope||selections.home.stars,all=bank.filter(matchesStudy);
  const date=today.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
  setPage(`<p class="eyebrow">${date}</p><h1>Today</h1>${groupPicker()}
  <section class="hero daily"><div class="hero-copy"><p class="eyebrow">Daily review</p>
@@ -48,7 +70,7 @@ function render(){if(tab==='home'){
  if($('#practice-group'))$('#practice-group').onclick=()=>startReview(all);
  bindGroupPicker();
 }
-else if(tab==='quiz')quizPage(bank,setPage,esc,selectedGroup,starredOnly);else if(tab==='bank')bankPage();else if(tab==='listen')listenPage(bank,setPage);
+else if(tab==='quiz')quizPage(bank,setPage,esc,selections.home.scope,selections.home.stars);else if(tab==='bank')bankPage();else if(tab==='listen')listenPage(bank,setPage);
 else if(tab==='add')addPage();else if(tab==='groups')collectionPage();else settings();}
 let bankReturn=null;
 function go(t){if(busy){notice('Please wait for the current request to finish.');return;}if(t!=='bank')bankReturn=null;tab=t;render();}
@@ -94,7 +116,7 @@ async function task(button,fn){if(busy)return;busy=true;const text=button.textCo
 async function api(url,body){if(url==='/api/generate'){const payload={...body,word:normalizeWord(body.word),context:body.context||''};return cachedGeneration(JSON.stringify(payload),()=>requestApi(url,payload));}return requestApi(url,body);}
 async function requestApi(url,body){if(!navigator.onLine)throw Error('Go online to add AI-generated content. Saved words work offline.');const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(90000)});let d;try{d=await r.json();}catch{throw Error('Please reopen the app online and sign in, then try again.');}if(!r.ok)throw Error(d.error||'Request failed. Please try again.');return d;}
 function download(data,name){const url=URL.createObjectURL(new Blob([data],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-function settings(){setPage(`<p class="eyebrow">GRE Pocket</p><h1>Settings</h1><button class="secondary full" data-go="groups">Import GregMat groups</button><section class="card"><h2>Keep your words safe</h2><p class="muted">Words and review progress are stored on this phone. Export a backup before clearing browser data or changing devices.</p><div class="stack"><button class="primary" id="export">Export backup · ${bank.length} words</button><label class="secondary" style="margin:0;text-align:center" for="import">Import backup</label><input id="import" type="file" accept="application/json,.json" hidden></div>${loadError?'<p class="status-box">Stored data could not be read. Export the raw data before restoring a valid backup.</p>':''}</section>${localStorage.getItem('gre-pocket-before-gregmat-v1')?'<button class="secondary full" id="export-safety">Export pre-import safety backup</button>':''}<section class="card"><h2>On your iPhone</h2><p class="muted">Open this page in Safari → Share → Add to Home Screen → Open as Web App.</p><p class="help" id="offline-status">Checking offline availability…</p></section><section class="card"><h2>Connected learning</h2><p><a href="/signin-with-chatgpt?return_to=%2Fstudy.html" target="_top">Sign in with ChatGPT</a></p><p class="muted" id="ai-status">Checking AI connection…</p><p class="help">Your selected words and short context are sent to OpenAI only when you request generation. Saved cards need no AI requests.</p><p class="help">원하는 단어를 직접 추가하고, 저장한 단어는 오프라인에서도 복습하세요.</p></section><footer>GRE Pocket · A personal study companion<br>AI roots are explanations, not invented prefix/suffix splits.</footer>`);$('#export').onclick=()=>download(loadError?(localStorage.getItem(KEY)||'[]'):JSON.stringify({version:1,exported:new Date().toISOString(),words:bank},null,2),`gre-pocket-${new Date().toISOString().slice(0,10)}.json`);$('#import').onchange=async e=>{try{const file=e.target.files[0];if(!file)return;if(file.size>10000000)throw Error('Backup is too large (10 MB maximum).');const d=JSON.parse(await file.text());if(d.version!==1||!Array.isArray(d.words)||!d.words.every(validCard))throw Error('Invalid GRE Pocket backup. Your current words are unchanged.');if(!confirm(`Import ${d.words.length} words? Existing words and review history will be kept.`))return;const unique=new Map(bank.map(c=>[normalizeWord(c.word),c]));for(const c of d.words)if(!unique.has(normalizeWord(c.word)))unique.set(normalizeWord(c.word),{...c,word:normalizeWord(c.word)});const oldError=loadError;loadError=false;try{save([...unique.values()]);}catch(err){loadError=oldError;throw err;}settings();notice('Backup imported.');}catch(err){notice(err.message);}};if($('#export-safety'))$('#export-safety').onclick=()=>download(localStorage.getItem('gre-pocket-before-gregmat-v1'),'gre-pocket-pre-import-backup.json');caches.open('gre-pocket-v25').then(async c=>{const ready=!!(await c.match('/study.html'));if($('#offline-status'))$('#offline-status').textContent=ready?'Offline study is ready on this browser.':'Open this page online once to finish offline setup.';}).catch(()=>{if($('#offline-status'))$('#offline-status').textContent='Offline storage is unavailable in this browser.';});fetch('/api/status').then(r=>r.json()).then(d=>{if($('#ai-status'))$('#ai-status').textContent=d.ready?'AI generation is connected.':'AI key setup is still needed on the hosted app.';}).catch(()=>{if($('#ai-status'))$('#ai-status').textContent='Offline · saved words remain available.';});}
+function settings(){setPage(`<p class="eyebrow">GRE Pocket</p><h1>Settings</h1><button class="secondary full" data-go="groups">Import GregMat groups</button><section class="card"><h2>Keep your words safe</h2><p class="muted">Words and review progress are stored on this phone. Export a backup before clearing browser data or changing devices.</p><div class="stack"><button class="primary" id="export">Export backup · ${bank.length} words</button><label class="secondary" style="margin:0;text-align:center" for="import">Import backup</label><input id="import" type="file" accept="application/json,.json" hidden></div>${loadError?'<p class="status-box">Stored data could not be read. Export the raw data before restoring a valid backup.</p>':''}</section>${localStorage.getItem('gre-pocket-before-gregmat-v1')?'<button class="secondary full" id="export-safety">Export pre-import safety backup</button>':''}<section class="card"><h2>On your iPhone</h2><p class="muted">Open this page in Safari → Share → Add to Home Screen → Open as Web App.</p><p class="help" id="offline-status">Checking offline availability…</p></section><section class="card"><h2>Connected learning</h2><p><a href="/signin-with-chatgpt?return_to=%2Fstudy.html" target="_top">Sign in with ChatGPT</a></p><p class="muted" id="ai-status">Checking AI connection…</p><p class="help">Your selected words and short context are sent to OpenAI only when you request generation. Saved cards need no AI requests.</p><p class="help">원하는 단어를 직접 추가하고, 저장한 단어는 오프라인에서도 복습하세요.</p></section><footer>GRE Pocket · A personal study companion<br>AI roots are explanations, not invented prefix/suffix splits.</footer>`);$('#export').onclick=()=>download(loadError?(localStorage.getItem(KEY)||'[]'):JSON.stringify({version:1,exported:new Date().toISOString(),words:bank},null,2),`gre-pocket-${new Date().toISOString().slice(0,10)}.json`);$('#import').onchange=async e=>{try{const file=e.target.files[0];if(!file)return;if(file.size>10000000)throw Error('Backup is too large (10 MB maximum).');const d=JSON.parse(await file.text());if(d.version!==1||!Array.isArray(d.words)||!d.words.every(validCard))throw Error('Invalid GRE Pocket backup. Your current words are unchanged.');if(!confirm(`Import ${d.words.length} words? Existing words and review history will be kept.`))return;const unique=new Map(bank.map(c=>[normalizeWord(c.word),c]));for(const c of d.words)if(!unique.has(normalizeWord(c.word)))unique.set(normalizeWord(c.word),{...c,word:normalizeWord(c.word)});const oldError=loadError;loadError=false;try{save([...unique.values()]);}catch(err){loadError=oldError;throw err;}settings();notice('Backup imported.');}catch(err){notice(err.message);}};if($('#export-safety'))$('#export-safety').onclick=()=>download(localStorage.getItem('gre-pocket-before-gregmat-v1'),'gre-pocket-pre-import-backup.json');caches.open('gre-pocket-v26').then(async c=>{const ready=!!(await c.match('/study.html'));if($('#offline-status'))$('#offline-status').textContent=ready?'Offline study is ready on this browser.':'Open this page online once to finish offline setup.';}).catch(()=>{if($('#offline-status'))$('#offline-status').textContent='Offline storage is unavailable in this browser.';});fetch('/api/status').then(r=>r.json()).then(d=>{if($('#ai-status'))$('#ai-status').textContent=d.ready?'AI generation is connected.':'AI key setup is still needed on the hosted app.';}).catch(()=>{if($('#ai-status'))$('#ai-status').textContent='Offline · saved words remain available.';});}
 document.addEventListener('click',async e=>{const star=e.target.closest('[data-star]');if(star){e.preventDefault();if(!busy)changeStar(star.dataset.star);return;}const synonym=e.target.closest('[data-synonym]');if(synonym){if(!busy)addSynonym(synonym.dataset.synonym,synonym.dataset.context);return;}const enrich=e.target.closest('[data-enrich]');if(enrich){if(busy)return;await task(enrich,()=>enrichWords([enrich.dataset.enrich],enrich));showWord(enrich.dataset.enrich);return;}if(busy)return;const goButton=e.target.closest('[data-go]'),word=e.target.closest('[data-word]');if(goButton)go(goButton.dataset.go);else if(word)showWord(word.dataset.word);});document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.tab));
 function connection(){$('#connection').textContent=navigator.onLine?'On this phone':'Offline';$('#connection').classList.toggle('offline',!navigator.onLine);}window.addEventListener('online',connection);window.addEventListener('offline',connection);connection();render();if(loadError)notice('Your saved data could not be read. See Settings to back it up.');if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>notice('Offline setup failed. Reload online to retry.'));
 
@@ -109,7 +131,7 @@ function collectionPage(){
  if(result.added){if(loadError)throw Error('Export your raw data in Settings before importing.');if(!localStorage.getItem('gre-pocket-before-gregmat-v1'))localStorage.setItem('gre-pocket-before-gregmat-v1',JSON.stringify({version:1,exported:new Date().toISOString(),words:bank}));save(result.bank);}
  status.textContent=result.added+' new words imported. '+result.skipped+' existing words skipped; their entries and review progress are unchanged.';
  status.insertAdjacentHTML('beforeend','<div class="spacer"></div><button class="primary full" id="study-import">Study '+(ids.length===1?'Group '+ids[0]:'imported groups')+'</button>');
- $('#study-import').onclick=()=>{selectedGroup=ids.join(',');starredOnly=false;go('home');};
+ $('#study-import').onclick=()=>{saveSelection('home',ids.join(','),false);go('home');};
  $('#import-all').textContent='Import all 34 groups · '+allWords.filter(w=>!bank.some(c=>normalizeWord(c.word)===w)).length+' new words';
  document.querySelectorAll('[name="collection-group"]').forEach(input=>{const g=gregmatGroups.find(g=>g.id===Number(input.value));input.closest('label').querySelector('small').textContent=g.words.filter(w=>bank.some(c=>normalizeWord(c.word)===w)).length+' / '+g.words.length+' saved';});
  }catch(e){status.textContent=e.name==='QuotaExceededError'?'Not enough storage. Your current bank is unchanged. Export a backup and free device storage before retrying.':e.message;}});$('#import-all').textContent='Import all 34 groups · '+allWords.filter(w=>!bank.some(c=>normalizeWord(c.word)===w)).length+' new words';};
@@ -136,6 +158,7 @@ function changeStar(word){
 }
 
 function bankPage(){
+ const {scope:selectedGroup,stars:starredOnly}=selection();
  setPage(`<p class="eyebrow">${bank.length.toLocaleString('en-US')} saved words</p><h1>Word bank</h1>${groupPicker()}${bank.some(needsDetails)?'<button class="primary full" id="complete-bank">Add missing details & memory tips</button><p class="help">Fill saved entries with AI. Your notes, synonyms and review history are preserved.</p>':''}<label class="sr-only" for="search">Find a word or meaning</label><div class="search-field"><input id="search" type="search" placeholder="Find a word or meaning" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" id="clear-search" aria-label="Clear search" title="Clear search" hidden><span aria-hidden="true">×</span></button></div><p id="search-count" class="help" role="status" aria-live="polite"></p><div id="results" class="list"></div><button class="secondary full" id="more-results" hidden>Show more words</button>`);
  const input=$('#search'),clear=$('#clear-search'),results=$('#results'),count=$('#search-count'),more=$('#more-results');
  const index=bankIndex();let limit=60,composing=false,matches=[];
