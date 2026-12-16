@@ -35,14 +35,12 @@ function bindGroupPicker(){
  bindPicker(bank,scope,stars,(s,f)=>{saveSelection(tab,s,f);render()});
 }
 function startReview(words){
- queue=words.map(c=>c.word);
- // Shuffle only when a session starts; revealing and rating keep this order.
- for(let i=queue.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[queue[i],queue[j]]=[queue[j],queue[i]];}
- total=queue.length;flipped=false;review();
+ session=createReviewSession(words);
+ review();
 }
-import {normalizeWord,schedule,validCard,needsDetails,mergeDetails,appendNewCards,planWordBatch,toggleStar} from './core.js';
+import {normalizeWord,schedule,createReviewSession,validCard,needsDetails,mergeDetails,appendNewCards,planWordBatch,toggleStar} from './core.js';
 const $=s=>document.querySelector(s), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const KEY='gre-pocket-bank-v1';let bank=[],tab='home',queue=[],total=0,flipped=false,drafts=[],busy=false,loadError=false;
+const KEY='gre-pocket-bank-v1';let bank=[],tab='home',session,drafts=[],busy=false,loadError=false;
 try{const v=JSON.parse(localStorage.getItem(KEY)||'[]');if(!Array.isArray(v)||!v.every(validCard))throw Error();bank=v;}catch{loadError=true;}
 function save(next){if(loadError)throw Error('Stored data could not be read. Export a raw backup in Settings before restoring a valid backup.');localStorage.setItem(KEY,JSON.stringify(next));bank=next;}
 function notice(s){$('#notice').textContent=s;$('#notice').classList.add('show');clearTimeout(notice.timer);notice.timer=setTimeout(()=>$('#notice').classList.remove('show'),7000);}
@@ -96,14 +94,36 @@ function wordPager(word){const words=bank.filter(c=>matchesStudy(c)||c.word===wo
 function showWord(word){const c=bank.find(c=>c.word===word);if(!c)return;setPage(`<button class="back" data-go="bank">← Word bank</button>${wordPager(word)}<article class="card">${details(c)}</article>${wordPager(word)}<div class="stack"><button class="secondary" id="edit">Edit entry</button><button class="danger" id="delete">Remove word</button></div>`);$('#delete').onclick=()=>{if(confirm(`Remove “${c.word}” and its review history?`)){try{save(bank.filter(x=>x.word!==word));go('bank');}catch(e){notice(e.message);}}};$('#edit').onclick=()=>edit(c);}
 function edit(c){setPage(`<button class="back" data-word="${esc(c.word)}">← Back</button><h1>Edit entry</h1><form id="editform">${[['ko','Korean definition'],['en','English definition'],['example','Example sentence'],['translation','Example translation'],['synonyms','Synonyms (comma separated)'],['antonyms','Antonyms (comma separated)'],['breakdown','Roots / breakdown'],['memoryTip','How to remember'],['note','My note']].map(([k,l])=>`<label for="${k}">${l}</label><textarea id="${k}" name="${k}" style="min-height:80px">${esc(Array.isArray(c[k])?c[k].join(', '):c[k])}</textarea>`).join('')}<div class="spacer"></div><button class="primary full">Save changes</button></form>`);$('#editform').onsubmit=e=>{e.preventDefault();const n={...c};for(const [k,v]of new FormData(e.target))n[k]=['synonyms','antonyms'].includes(k)?String(v).split(',').map(x=>x.trim()).filter(Boolean):String(v).trim();if(n.synonyms.join()!==c.synonyms.join())n.tableSource=false;try{save(bank.map(x=>x.word===c.word?n:x));showWord(c.word);notice('Changes saved.');}catch(err){notice(err.message);}};}
 function review(){
- const c=bank.find(c=>c.word===queue[0]);
- if(!c){setPage('<p class="eyebrow">Session complete</p><div class="empty"><div class="glyph">✓</div><h1>Well remembered.</h1><p class="muted">복습을 마쳤어요. 다시 볼 단어는 10분 후에 만나요.</p><button class="primary" data-go="home">Back to today</button></div>');return;}
+ const {current:item,index,total}=session;
+ const previous=()=>{session.previous();review()};
+ if(!item){
+  setPage('<p class="eyebrow">Session complete</p><div class="empty"><div class="glyph">✓</div><h1>Well remembered.</h1><p class="muted">복습을 마쳤어요. 다시 볼 단어는 10분 후에 만나요.</p><div class="stack"><button class="primary" data-go="home">Back to today</button><button class="secondary" id="review-prev">Previous word</button></div></div>');
+  $('#review-prev').onclick=previous;
+  return;
+ }
+ const c=bankIndex().byWord.get(normalizeWord(item.word));
+ const pager=`<div class="row review-heading"><p class="eyebrow">Word review</p><button class="back" data-go="home">Finish for now</button></div>
+  <div class="word-pager review-pager" role="group" aria-label="Browse review words">
+   <button class="secondary" id="review-prev" aria-label="Previous word" ${index?'':'disabled'}>Previous</button>
+   <span class="help" aria-live="polite">${index+1} / ${total}</span>
+   <button class="secondary" id="review-next" ${item.grade?'':'disabled'}>${index+1===total?'Finish':'Next'}</button>
+  </div>
+  <div class="progress"><i style="width:${index/total*100}%"></i></div>`;
  const thumb='<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v12H3V10zM7 10l5-8a3 3 0 0 1 3 3l-1 5h5a2 2 0 0 1 2 2l-2 8a2 2 0 0 1-2 2H7"/></svg>';
- const days=schedule(c,'good').interval;
- const ratings=flipped?'<div class="review-ratings" role="group" aria-label="How well did you remember?"><button type="button" class="review-rating rating-down" data-grade="again" aria-label="Thumbs down: review again in 10 minutes">'+thumb+'<small>10 min</small></button><button type="button" class="review-rating rating-up" data-grade="good" aria-label="Thumbs up: remembered, review in '+days+' days">'+thumb+'<small>'+days+(days===1?' day':' days')+'</small></button></div>':'';
- setPage('<button class="back" data-go="home">Finish for now</button><div class="row"><p class="eyebrow">Word review</p><span class="badge">'+(total-queue.length+1)+' / '+total+'</span></div><div class="progress"><i style="width:'+((total-queue.length)/total*100)+'%"></i></div>'+ratings+'<article class="card">'+(flipped?details(c):starButton(c)+'<div class="review-front"><p class="eyebrow">'+esc(c.pos)+'</p><h1>'+esc(c.word)+'</h1><p class="muted">뜻을 떠올려 보세요.</p></div>')+'</article>'+(flipped?'':'<button class="primary full" id="reveal">Reveal meaning</button>'));
- if(!flipped)$('#reveal').onclick=()=>{flipped=true;review();};
- document.querySelectorAll('[data-grade]').forEach(b=>b.onclick=()=>{try{save(bank.map(x=>x.word===c.word?schedule(x,b.dataset.grade):x));queue.shift();flipped=false;review();}catch(e){notice(e.message);}});
+ const days=schedule(item,'good').interval;
+ const ratings=item.revealed?`<div class="review-ratings" role="group" aria-label="How well did you remember?">
+  <button class="review-rating rating-down" data-grade="again" aria-pressed="${item.grade==='again'}" aria-label="Thumbs down: review again in 10 minutes">${thumb}<small>10 min</small></button>
+  <button class="review-rating rating-up" data-grade="good" aria-pressed="${item.grade==='good'}" aria-label="Thumbs up: review in ${days} ${days===1?'day':'days'}">${thumb}<small>${days} ${days===1?'day':'days'}</small></button>
+ </div>`:'';
+ const front=`${starButton(c)}<div class="review-front"><p class="eyebrow">${esc(c.pos)}</p><h1>${esc(c.word)}</h1><p class="muted">뜻을 떠올려 보세요.</p></div>`;
+ setPage(pager+ratings+'<article class="card">'+(item.revealed?details(c):front)+'</article>'+(item.revealed?'':'<button class="primary full" id="reveal">Reveal meaning</button>'));
+ $('#review-prev').onclick=previous;
+ $('#review-next').onclick=()=>{session.next();review()};
+ if(!item.revealed)$('#reveal').onclick=()=>{item.revealed=true;review()};
+ document.querySelectorAll('[data-grade]').forEach(b=>b.onclick=()=>{
+  try{session.rate(c,b.dataset.grade,updated=>save(bank.map(x=>x.word===c.word?updated:x)));review()}
+  catch(e){notice(e.message)}
+ });
 }
 function addPage(){
  drafts=[];
