@@ -197,3 +197,7 @@ html:has(.groups-modal[open]){overflow:hidden;overscroll-behavior:none}
 .quiz-nav button:disabled{cursor:default}
 .quiz-feedback p{margin-bottom:0}
 @media(max-height:480px){.quiz-bar,.quiz-nav{position:static}}
+.quiz-word{margin-bottom:12px}
+.quiz-word :is(h1,h2){min-width:0;overflow-wrap:anywhere;margin:0}
+.quiz-word .star-toggle{background:white;border:1px solid var(--line);border-radius:50%}
+.quiz-word .is-starred{background:#fff3cf;border-color:#e9cc77}

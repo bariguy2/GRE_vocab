@@ -26,7 +26,11 @@ export function choices(card,pool){
 }
 
 let session;
-export function quizPage(bank,setPage,esc,scope,stars){
+// A star change keeps the active question set fixed, even in a starred-only quiz.
+export function syncQuizStars(previous,next){
+ if(session?.bank===previous)session.bank=next;
+}
+export function quizPage(bank,setPage,esc,scope,stars,starButton=()=>''){
  const get=id=>document.getElementById(id);
  if(session&&session.bank===bank)return question();
  session=null;
@@ -41,7 +45,7 @@ export function quizPage(bank,setPage,esc,scope,stars){
  <button class="primary full" id="start-quiz" ${enabled?'':'disabled'}>Start quiz</button></section>
  <p class="muted">${!enabled?'Save words with at least two different definitions to play. ':''}Quiz scores are separate from your review schedule.</p>
  <button class="secondary full" data-go="groups">Import GregMat groups</button>`);
- bindPicker(bank,scope,stars,(s,f)=>quizPage(bank,setPage,esc,s,f));
+ bindPicker(bank,scope,stars,(s,f)=>quizPage(bank,setPage,esc,s,f,starButton));
  get('start-quiz').onclick=()=>start(cards);
  function start(items,source={bank,scope,stars,pool}){
   session={bank:source.bank,scope:source.scope,stars:source.stars,pool:source.pool,
@@ -61,7 +65,7 @@ export function quizPage(bank,setPage,esc,scope,stars){
    <small>${q.answers.size} answered</small></div>
    <button id="quit-quiz"><span aria-hidden="true">×</span> End quiz</button></div>
    <progress aria-label="Questions answered" class="quiz-progress" max="${q.items.length}" value="${q.answers.size}"></progress></div>
-  <h1>${esc(card.word)}</h1><p class="muted">Which meaning fits?</p>
+  <div class="row quiz-word"><h1>${esc(card.word)}</h1>${starButton(card)}</div><p class="muted">Which meaning fits?</p>
   <div class="stack">${options.map((text,i)=>'<button class="quiz-option '+(done?(text===answer?'correct':selected===i?'incorrect':''):'')+'" data-option="'+i+'" '+(done?'disabled':'')+'>'+ (done&&text===answer?'✓ ':done&&selected===i?'✕ ':'')+esc(text)+'</button>').join('')}</div>
   ${done?'<section class="quiz-feedback" role="status"><strong>'+(options[selected]===answer?'Correct':'Correct answer · '+esc(answer))+'</strong><p>'+esc(card.ko)+'</p></section>':''}
   <div class="quiz-nav"><button class="secondary" id="quiz-prev" ${q.i===0?'disabled':''}>Previous</button>
@@ -69,7 +73,7 @@ export function quizPage(bank,setPage,esc,scope,stars){
   ${!remaining&&!last?'<button id="quiz-results" class="collection-link full">See results</button>':''}`);
   get('quit-quiz').onclick=()=>{
    if(!q.answers.size||confirm('End this quiz and discard your answers?')){
-    session=null;quizPage(bank,setPage,esc,q.scope,q.stars);
+    session=null;quizPage(bank,setPage,esc,q.scope,q.stars,starButton);
    }
   };
   function move(i){q.i=i;question()}
@@ -94,8 +98,8 @@ export function quizPage(bank,setPage,esc,scope,stars){
   <section class="hero"><p class="eyebrow">Correct answers</p><div class="count">${score} / ${q.items.length}</div>
   ${q.missed.length?'<button class="primary full" id="retry-quiz">Retry missed words · '+q.missed.length+'</button>':'<p>Every answer correct!</p>'}</section>
   <button class="secondary full" id="new-quiz">New quiz</button>
-  ${q.missed.map(c=>'<article class="card"><h2>'+esc(c.word)+'</h2>'+esc(c.en)+'<p class="muted">'+esc(c.ko)+'</p></article>').join('')}`);
+  ${q.missed.map(c=>'<article class="card"><div class="row quiz-word"><h2>'+esc(c.word)+'</h2>'+starButton(c)+'</div>'+esc(c.en)+'<p class="muted">'+esc(c.ko)+'</p></article>').join('')}`);
   if(q.missed.length)get('retry-quiz').onclick=()=>start(q.missed,q);
-  get('new-quiz').onclick=()=>{session=null;quizPage(bank,setPage,esc,q.scope,q.stars)};
+  get('new-quiz').onclick=()=>{session=null;quizPage(bank,setPage,esc,q.scope,q.stars,starButton)};
  }
 }
