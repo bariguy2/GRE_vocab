@@ -1,4 +1,4 @@
-const CACHE='gre-pocket-v24';
+const CACHE='gre-pocket-v25';
 const SHELL=['/study.html','/pocket.css','/pocket.js','/listen.js','/listen-worker.js','/playlist.js','/group-picker.js','/quiz.js','/voice.js','/core.js','/search.js','/generation.js','/gregmat-groups.js','/collection.js','/study-art.svg','/icon.svg','/manifest.webmanifest'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('gre-pocket-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});

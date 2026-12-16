@@ -43,31 +43,49 @@ export function quizPage(bank,setPage,esc,scope,stars){
  <button class="secondary full" data-go="groups">Import GregMat groups</button>`);
  bindPicker(bank,scope,stars,(s,f)=>quizPage(bank,setPage,esc,s,f));
  get('start-quiz').onclick=()=>start(cards);
- function start(items){
-  session={bank,scope,stars,pool,items:shuffle([...items]),i:0,missed:[],selected:null,options:null};
+ function start(items,source={bank,scope,stars,pool}){
+  session={bank:source.bank,scope:source.scope,stars:source.stars,pool:source.pool,
+   items:shuffle([...items]),i:0,missed:[],answers:new Map(),options:new Map()};
   question();
  }
  function question(){
   const q=session,card=q.items[q.i];
   if(!card)return finish(q);
   const answer=card.en.trim();
-  q.options??=choices(card,q.pool);
-  const done=q.selected!==null;
-  setPage(`<div class="row"><span class="eyebrow">Quiz · ${q.i+1} / ${q.items.length}</span><button class="collection-link" id="quit-quiz">End quiz</button></div>
-  <progress class="quiz-progress" max="${q.items.length}" value="${q.i+Number(done)}"></progress>
+  if(!q.options.has(q.i))q.options.set(q.i,choices(card,q.pool));
+  const options=q.options.get(q.i),selected=q.answers.get(q.i);
+  const done=q.answers.has(q.i),last=q.i===q.items.length-1;
+  const remaining=q.items.length-q.answers.size;
+  const nextLabel=!last?'Next':!remaining?'See results':'Unanswered ('+remaining+')';
+  setPage(`<div class="quiz-bar"><div class="row"><div><strong>Question ${q.i+1} of ${q.items.length}</strong>
+   <small>${q.answers.size} answered</small></div>
+   <button id="quit-quiz"><span aria-hidden="true">×</span> End quiz</button></div>
+   <progress aria-label="Questions answered" class="quiz-progress" max="${q.items.length}" value="${q.answers.size}"></progress></div>
   <h1>${esc(card.word)}</h1><p class="muted">Which meaning fits?</p>
-  <div class="stack">${q.options.map((text,i)=>'<button class="quiz-option '+(done?(text===answer?'correct':q.selected===i?'incorrect':''):'')+'" data-option="'+i+'" '+(done?'disabled':'')+'>'+ (done&&text===answer?'✓ ':done&&q.selected===i?'✕ ':'')+esc(text)+'</button>').join('')}</div>
-  ${q.options.length===1&&!done?'<p>Only one distinct meaning available.</p>':''}
-  ${done?'<section class="quiz-feedback" role="status"><strong>'+(q.options[q.selected]===answer?'Correct':'Correct answer · '+esc(answer))+'</strong><p>'+esc(card.ko)+'</p><button class="primary full" id="quiz-next">'+(q.i+1===q.items.length?'See results':'Next word')+'</button></section>':''}`);
-  get('quit-quiz').onclick=()=>{if(!q.i&&!done||confirm('End this quiz and discard its score?')){session=null;quizPage(bank,setPage,esc,q.scope,q.stars)}};
-  if(done){
-   get('quiz-next').onclick=()=>{q.i++;q.options=null;q.selected=null;question()};
-   get('quiz-next').focus();
-  }else for(const b of document.querySelectorAll('[data-option]'))b.onclick=()=>{
-   if(q.selected!==null)return;
-   q.selected=+b.dataset.option;
-   if(q.options[q.selected]!==answer)q.missed.push(card);
+  <div class="stack">${options.map((text,i)=>'<button class="quiz-option '+(done?(text===answer?'correct':selected===i?'incorrect':''):'')+'" data-option="'+i+'" '+(done?'disabled':'')+'>'+ (done&&text===answer?'✓ ':done&&selected===i?'✕ ':'')+esc(text)+'</button>').join('')}</div>
+  ${done?'<section class="quiz-feedback" role="status"><strong>'+(options[selected]===answer?'Correct':'Correct answer · '+esc(answer))+'</strong><p>'+esc(card.ko)+'</p></section>':''}
+  <div class="quiz-nav"><button class="secondary" id="quiz-prev" ${q.i===0?'disabled':''}>Previous</button>
+  <button class="primary" id="quiz-next" ${last&&!done&&remaining===1?'disabled':''}>${last&&!done&&remaining===1?'See results':nextLabel}</button></div>
+  ${!remaining&&!last?'<button id="quiz-results" class="collection-link full">See results</button>':''}`);
+  get('quit-quiz').onclick=()=>{
+   if(!q.answers.size||confirm('End this quiz and discard your answers?')){
+    session=null;quizPage(bank,setPage,esc,q.scope,q.stars);
+   }
+  };
+  function move(i){q.i=i;question()}
+  get('quiz-prev').onclick=()=>move(q.i-1);
+  get('quiz-next').onclick=()=>{
+   if(last&&remaining)move(q.items.findIndex((_,i)=>!q.answers.has(i)));
+   else move(q.i+1);
+  };
+  if(get('quiz-results'))get('quiz-results').onclick=()=>move(q.items.length);
+  if(!done)for(const b of document.querySelectorAll('[data-option]'))b.onclick=()=>{
+   if(q.answers.has(q.i))return;
+   const picked=+b.dataset.option;
+   q.answers.set(q.i,picked);
+   if(options[picked]!==answer)q.missed.push(card);
    question();
+   get('quiz-next').focus({preventScroll:true});
   };
  }
  function finish(q){
@@ -77,7 +95,7 @@ export function quizPage(bank,setPage,esc,scope,stars){
   ${q.missed.length?'<button class="primary full" id="retry-quiz">Retry missed words · '+q.missed.length+'</button>':'<p>Every answer correct!</p>'}</section>
   <button class="secondary full" id="new-quiz">New quiz</button>
   ${q.missed.map(c=>'<article class="card"><h2>'+esc(c.word)+'</h2>'+esc(c.en)+'<p class="muted">'+esc(c.ko)+'</p></article>').join('')}`);
-  if(q.missed.length)get('retry-quiz').onclick=()=>start(q.missed);
+  if(q.missed.length)get('retry-quiz').onclick=()=>start(q.missed,q);
   get('new-quiz').onclick=()=>{session=null;quizPage(bank,setPage,esc,q.scope,q.stars)};
  }
 }
