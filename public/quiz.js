@@ -88,7 +88,7 @@ export function quizPage(bank,setPage,esc,scope,stars,starButton=()=>''){
  }
  setup();
  function start(items){
-  session={bank,scope:preferences.scope,stars:preferences.stars,items,i:0,answers:new Map(),drafts:new Map()};
+  session={bank,scope:preferences.scope,stars:preferences.stars,items,i:0,answers:new Map(),drafts:new Map(),incomplete:new Set()};
   question();
  }
  function question(){
@@ -101,6 +101,19 @@ export function quizPage(bank,setPage,esc,scope,stars,starButton=()=>''){
   const nextLabel=!last?'Next':!remaining||(!done&&remaining===1)?'See results':'Unanswered ('+remaining+')';
   let draft=q.drafts.get(q.i)||[];
   const label=selected?.result==='perfect'?(classic?'Correct':'Perfect'):selected?.result==='incomplete'?'Incomplete':'Incorrect';
+  function feedback(){
+   if(!done){
+    if(!blind)return '';
+    const hidden=q.incomplete.has(q.i)?'':'hidden';
+    return `<div id="partial-match" ${hidden}>
+     <div id="quiz-feedback" class="quiz-feedback incomplete" role="status"><strong>Incomplete</strong></div>
+     <button class="collection-link full" id="reveal-match">Show answer and mark missed</button>
+    </div>`;
+   }
+   const explanationView=classic?explanation(item,esc,starButton):
+    `<details ${selected.result==='incomplete'?'open':''}><summary>Answer explanation</summary>${explanation(item,esc,starButton)}</details>`;
+   return `<section id="quiz-feedback" class="quiz-feedback ${selected.result}" role="status"><strong>${label}</strong>${explanationView}</section>`;
+  }
   function classicView(){
    return `<div class="row quiz-word"><h1>${esc(card.word)}</h1>${starButton(card)}</div><p class="muted">Which meaning fits?</p>
     <div class="stack">${options.map(({word,card:c},i)=>{
@@ -120,7 +133,7 @@ export function quizPage(bank,setPage,esc,scope,stars,starButton=()=>''){
    <button id="quit-quiz"><span aria-hidden="true">×</span> End quiz</button></div>
    <progress aria-label="Questions answered" class="quiz-progress" max="${q.items.length}" value="${q.answers.size}"></progress></div>
    ${classic?classicView():pairView()}
-   ${done?`<section id="quiz-feedback" class="quiz-feedback ${selected.result}" role="status"><strong>${label}</strong>${explanation(item,esc,starButton)}</section>`:''}
+   ${feedback()}
    <div class="quiz-nav ${!classic&&!done?'quiz-submit-nav':''}"><button class="secondary" id="quiz-prev" ${q.i===0?'disabled':''}>Previous</button>
    ${classic||done?'':'<button class="primary" id="submit-match">Submit</button>'}
    <button class="${classic||done?'primary':'secondary'}" id="quiz-next" ${last&&!done&&remaining===1?'disabled':''}>${nextLabel}</button></div>
@@ -137,9 +150,18 @@ export function quizPage(bank,setPage,esc,scope,stars,starButton=()=>''){
    else move(q.i+1);
   };
   if(get('quiz-results'))get('quiz-results').onclick=()=>move(q.items.length);
-  function submit(selection){
+  function submit(selection,reveal=false){
    if(q.answers.has(q.i)||item!==q.items[q.i])return;
-   q.answers.set(q.i,{result:evaluate(item,selection),word:classic?selection:null});
+   const result=evaluate(item,selection);
+   if(result==='incomplete'&&!reveal){
+    // A correct subset is still a draft. Don't expose the key or record a miss.
+    q.incomplete.add(q.i);
+    get('partial-match').hidden=false;
+    get('partial-match').scrollIntoView({block:'nearest'});
+    return;
+   }
+   q.incomplete.delete(q.i);
+   q.answers.set(q.i,{result,word:classic?selection:null});
    question();
    get('quiz-next').focus({preventScroll:true});
    get('quiz-feedback').scrollIntoView?.({block:'nearest'});
@@ -166,7 +188,9 @@ export function quizPage(bank,setPage,esc,scope,stars,starButton=()=>''){
   }
   paint();
   if(!done){
+   if(blind)get('reveal-match').onclick=()=>submit(draft,true);
    options.forEach(({word},i)=>get('pick-'+i).onclick=()=>{
+    if(q.incomplete.delete(q.i))get('partial-match').hidden=true;
     draft=selectWord(item,draft,word);
     q.drafts.set(q.i,draft);paint();
    });

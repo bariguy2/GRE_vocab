@@ -243,6 +243,9 @@ nav button.active svg{stroke-width:2.2}
 .quiz-submit-nav button{min-width:0;overflow-wrap:anywhere}
 .quiz-feedback.incorrect>strong{color:#a02e21}
 .quiz-feedback.incomplete>strong{color:#895615}
+#partial-match{scroll-margin-block:90px 80px;text-align:center}
+#partial-match .quiz-feedback{padding:9px;margin:0;background:#fff5dc;border-color:#edd9ab}
+#reveal-match{font-size:14px;color:var(--muted);min-height:44px}
 .answer-pair{font-weight:600;overflow-wrap:anywhere}
 .answer-pair span{color:var(--muted);margin-inline:4px}
 .pair-gloss{margin:2px 0 12px;font-size:15px}
