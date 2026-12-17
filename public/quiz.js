@@ -21,7 +21,7 @@ function explanation(item,esc,starButton){
  const {mode,prompt,card}=item;
  const definitions=item.options.map(({word,card:c})=>`<div class="answer-meaning">
   <div><b>${esc(word)}</b> <span lang="ko">${esc(c.ko)}</span><p>${esc(c.en)}</p></div>
-  ${starButton({word},c)}</div>`).join('');
+  ${starButton({word})}</div>`).join('');
  if(mode==='classic')return `<p><b>${esc(card.word)}</b> · ${esc(card.ko)}</p><p>${esc(card.en)}</p>
   <details><summary>Review choices</summary>${definitions}</details>`;
  const pairs=item.pairs.map(([a,b])=>{
@@ -129,8 +129,8 @@ export function quizPage(bank,setPage,esc,scope,stars,starButton=()=>''){
    return `<p class="eyebrow">${modes[type][0]}</p>
     ${blind?'<h2>Match all synonyms</h2><p class="help">Tap two words to pair them. Tap either again to undo.</p>':
      `<p class="quiz-sentence">${esc(item.prompt.text).replace('___','<span aria-label="blank">_____</span>')}</p><p class="help">Choose two words that give the same meaning.</p>`}
-    <div class="pair-grid">${options.map(({word,card:c},i)=>`
-     <div class="pair-tile"><button class="pair-word" id="pick-${i}" ${done?'disabled':''}><span></span>${esc(word)}</button>${starButton({word},c)}</div>`).join('')}</div>`;
+    <div class="pair-grid">${options.map(({word},i)=>`
+     <div class="pair-tile"><button class="pair-word" id="pick-${i}" ${done?'disabled':''}><span></span>${esc(word)}</button>${starButton({word})}</div>`).join('')}</div>`;
   }
   setPage(`<div class="quiz-bar"><div class="row"><div><strong>Question ${q.i+1} of ${q.items.length}</strong>
    <small>${q.answers.size} answered</small></div>
