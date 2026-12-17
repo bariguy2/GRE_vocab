@@ -88,7 +88,7 @@ export function quizPage(bank,setPage,esc,scope,stars,starButton=()=>''){
  }
  setup();
  function start(items){
-  session={bank,scope:preferences.scope,stars:preferences.stars,items,i:0,answers:new Map(),drafts:new Map(),incomplete:new Set()};
+  session={bank,scope:preferences.scope,stars:preferences.stars,items,i:0,answers:new Map(),drafts:new Map(),incomplete:new Set(),misses:new Set()};
   question();
  }
  function question(){
@@ -100,7 +100,8 @@ export function quizPage(bank,setPage,esc,scope,stars,starButton=()=>''){
   const remaining=q.items.length-q.answers.size;
   const nextLabel=!last?'Next':!remaining||(!done&&remaining===1)?'See results':'Unanswered ('+remaining+')';
   let draft=q.drafts.get(q.i)||[];
-  const label=selected?.result==='perfect'?(classic?'Correct':'Perfect'):selected?.result==='incomplete'?'Incomplete':'Incorrect';
+  const correct=selected?.result==='perfect';
+  const label=correct?(q.misses.has(q.i)?'Correct on retry':classic?'Correct':'Perfect'):selected?.result==='incomplete'?'Incomplete':'Incorrect';
   function feedback(){
    if(!done){
     if(!blind)return '';
@@ -110,14 +111,17 @@ export function quizPage(bank,setPage,esc,scope,stars,starButton=()=>''){
      <button class="collection-link full" id="reveal-match">Show answer and mark missed</button>
     </div>`;
    }
-   const explanationView=classic?explanation(item,esc,starButton):
+   const explanationView=classic&&correct?explanation(item,esc,starButton):
     `<details ${selected.result==='incomplete'?'open':''}><summary>Answer explanation</summary>${explanation(item,esc,starButton)}</details>`;
-   return `<section id="quiz-feedback" class="quiz-feedback ${selected.result}" role="status"><strong>${label}</strong>${explanationView}</section>`;
+   return `<section id="quiz-feedback" class="quiz-feedback ${selected.result}" role="status">
+    <strong>${label}</strong>
+    ${correct?'':'<button class="secondary full" id="retry-question">Try again</button>'}
+    ${explanationView}</section>`;
   }
   function classicView(){
    return `<div class="row quiz-word"><h1>${esc(card.word)}</h1>${starButton(card)}</div><p class="muted">Which meaning fits?</p>
     <div class="stack">${options.map(({word,card:c},i)=>{
-     const mark=done?(word===card.word?'correct':selected.word===word?'incorrect':''):'';
+     const mark=done&&selected.word===word?(correct?'correct':'incorrect'):'';
      return `<button class="quiz-option ${mark}" data-option="${i}" ${done?'disabled':''}>${mark==='correct'?'✓ ':mark?'✕ ':''}${esc(c.en.trim())}</button>`;
     }).join('')}</div>`;
   }
@@ -139,7 +143,7 @@ export function quizPage(bank,setPage,esc,scope,stars,starButton=()=>''){
    <button class="${classic||done?'primary':'secondary'}" id="quiz-next" ${last&&!done&&remaining===1?'disabled':''}>${nextLabel}</button></div>
    ${!remaining&&!last?'<button id="quiz-results" class="collection-link full">See results</button>':''}`);
   get('quit-quiz').onclick=()=>{
-   if((!q.answers.size&&![...q.drafts.values()].some(d=>d.length))||confirm('End this quiz and discard your answers?')){
+   if((!q.answers.size&&!q.misses.size&&![...q.drafts.values()].some(d=>d.length))||confirm('End this quiz and discard your answers?')){
     session=null;quizPage(bank,setPage,esc,q.scope,q.stars,starButton);
    }
   };
@@ -150,6 +154,12 @@ export function quizPage(bank,setPage,esc,scope,stars,starButton=()=>''){
    else move(q.i+1);
   };
   if(get('quiz-results'))get('quiz-results').onclick=()=>move(q.items.length);
+  if(done&&!correct)get('retry-question').onclick=()=>{
+   // Keep the first miss and every other answer. Reopen just this question.
+   q.answers.delete(q.i);
+   q.drafts.delete(q.i);
+   question();
+  };
   function submit(selection,reveal=false){
    if(q.answers.has(q.i)||item!==q.items[q.i])return;
    const result=evaluate(item,selection);
@@ -161,6 +171,7 @@ export function quizPage(bank,setPage,esc,scope,stars,starButton=()=>''){
     return;
    }
    q.incomplete.delete(q.i);
+   if(result!=='perfect')q.misses.add(q.i);
    q.answers.set(q.i,{result,word:classic?selection:null});
    question();
    get('quiz-next').focus({preventScroll:true});
@@ -198,14 +209,23 @@ export function quizPage(bank,setPage,esc,scope,stars,starButton=()=>''){
   }
  }
  function finish(q){
-  const missed=q.items.filter((_,i)=>q.answers.get(i)?.result!=='perfect');
+  const missed=q.items.filter((_,i)=>q.misses.has(i));
+  const corrected=[...q.misses].filter(i=>q.answers.get(i)?.result==='perfect').length;
   const score=q.items.length-missed.length;
   setPage(`<p class="eyebrow">${groupLabel(q.scope,q.stars)}</p><h1>Quiz complete</h1>
-   <section class="hero"><p class="eyebrow">Correct answers</p><div class="count">${score} / ${q.items.length}</div>
+   <section class="hero"><p class="eyebrow">First try score</p><div class="count">${score} / ${q.items.length}</div>
+   ${corrected?`<p>${corrected} corrected on retry</p>`:''}
    ${missed.length?'<button class="primary full" id="retry-quiz">Retry missed · '+missed.length+'</button>':'<p>Every answer correct!</p>'}</section>
-   <button class="secondary full" id="new-quiz">New quiz</button>
-   ${missed.map(item=>`<article class="card"><p class="eyebrow">${modes[item.mode][0]}</p>${explanation(item,esc,starButton)}</article>`).join('')}`);
-  if(missed.length)get('retry-quiz').onclick=()=>start(shuffle(missed.map(item=>({...item,options:shuffle([...item.options])}))));
+   <button class="${missed.length?'secondary':'primary'} full" id="retry-all">Retry quiz</button>
+   <button class="collection-link full" id="new-quiz">New quiz</button>
+   ${missed.length?`<details class="quiz-misses"><summary>Review missed answers</summary>
+    ${missed.map(item=>`<article class="card"><p class="eyebrow">${modes[item.mode][0]}</p>${explanation(item,esc,starButton)}</article>`).join('')}</details>`:''}`);
+  // Reuse the exact questions, including their partners and distractors.
+  function replay(items){
+   start(shuffle(items.map(item=>({...item,options:shuffle([...item.options])}))));
+  }
+  get('retry-all').onclick=()=>replay(q.items);
+  if(missed.length)get('retry-quiz').onclick=()=>replay(missed);
   get('new-quiz').onclick=()=>{session=null;quizPage(bank,setPage,esc,q.scope,q.stars,starButton)};
  }
 }

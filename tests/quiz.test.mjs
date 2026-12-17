@@ -59,6 +59,60 @@ test('skipping and revisiting questions preserves choices, grades once and retur
  }finally{delete globalThis.document}
 });
 
+test('question retries preserve other answers and first-try scores, both replays reset progress',async()=>{
+ const {quizPage}=await import('../public/quiz.js');
+ const cards=bank.slice(0,4);
+ let html,buttons,options;
+ const get=id=>buttons.get(id);
+ const render=s=>{
+  html=s;
+  buttons=new Map([...s.matchAll(/id="([^"]+)"/g)].map(([,id])=>[id,{focus(){}}]));
+  options=[...s.matchAll(/data-option="(\d+)"[^>]*>([^<]+)/g)].map(([,option,text])=>({dataset:{option},text}));
+ };
+ const current=()=>cards.find(c=>html.includes('<h1>'+c.word+'</h1>'));
+ const answer=right=>options.find(o=>(o.text===current().en.trim())===right).onclick();
+ globalThis.document={getElementById:get,querySelectorAll:()=>options};
+ try{
+  quizPage(cards,render,String,'',false);
+  get('mode-classic').onclick();
+  get('start-quiz').onclick();
+  answer(true);
+  get('quiz-next').onclick();
+  const missed=current();
+  for(let i=0;i<2;i++){
+   answer(false);
+   assert.doesNotMatch(html,/quiz-option correct/);
+   get('retry-question').onclick();
+   assert.equal(current(),missed);
+   assert.match(html,/1 answered/);
+  }
+  answer(true);
+  assert.match(html,/Correct on retry/);
+  for(let i=0;i<2;i++){get('quiz-next').onclick();answer(true)}
+  get('quiz-next').onclick();
+  assert.match(html,/3 \/ 4/);
+  assert.match(html,/1 corrected on retry/);
+  assert.match(html,/Retry missed · 1/);
+  get('retry-all').onclick();
+  assert.match(html,/0 answered/);
+  const replayed=new Set();
+  for(let i=0;i<4;i++){
+   replayed.add(current());
+   answer(current()!==missed);
+   get('quiz-next').onclick();
+  }
+  assert.deepEqual(replayed,new Set(cards));
+  get('retry-quiz').onclick();
+  assert.equal(current(),missed);
+  assert.match(html,/Question 1 of 1/);
+  answer(true);get('quiz-next').onclick();
+  assert.match(html,/1 \/ 1/);
+  assert.ok(get('retry-all'));
+  assert.ok(!get('retry-quiz'));
+  get('new-quiz').onclick();
+ }finally{delete globalThis.document}
+});
+
 test('incomplete Blind Match guesses stay editable, unscored and spoiler-free until solved',async()=>{
  const {quizPage}=await import('../public/quiz.js');
  // With three disjoint pairs and no other cards, every valid board needs all three.
