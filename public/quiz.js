@@ -1,78 +1,132 @@
-import {inStudySelection} from './gregmat-groups.js';
 import {picker,bindPicker,groupLabel} from './group-picker.js';
+import {quizCards,createPool,buildQuiz,shuffle,selectWord,evaluate} from './quiz-engine.js';
+export {quizCards,choices} from './quiz-engine.js';
 
-function shuffle(items){
- for(let i=items.length-1;i>0;i--){
-  const j=Math.floor(Math.random()*(i+1));
-  [items[i],items[j]]=[items[j],items[i]];
- }
- return items;
-}
-export function quizCards(bank,scope,stars){
- return bank.filter(c=>inStudySelection(c,scope,stars)&&c.en.trim());
-}
-export function choices(card,pool){
- const result=[card.en.trim()];
- const known=new Set([result[0].toLowerCase()]);
- const alternatives=shuffle([...pool]);
- const unrelated=alternatives.filter(c=>!card.synonyms.includes(c.word)&&!c.synonyms.includes(card.word));
- for(const other of unrelated.length>=4?unrelated:alternatives){
-  const text=other.en.trim(),key=text.toLowerCase();
-  if(!text||known.has(key))continue;
-  result.push(text);known.add(key);
-  if(result.length===4)break;
- }
- return shuffle(result);
-}
+const modes={
+ blind:['Blind Match','Find every synonym pair. The number of pairs is hidden.','M4 6h5m6 0h5M4 18h5m6 0h5M9 6l6 12M9 18l6-12'],
+ sentence:['Sentence Equivalence','Choose two words that give the sentence the same meaning.','M3 5h18M3 12h4m4 0h10M3 19h18'],
+ classic:['Classic','Pick the English definition that fits the word.','M3 5l2 2 3-4m3 2h10M3 12h4m4 0h10M3 19h4m4 0h10'],
+ mixed:['Mixed','Switch between all available question types in random order.','M3 6h3c6 0 6 12 12 12h3m-4-4 4 4-4 4M3 18h3q2 0 4-3m4-6q2-3 4-3h3m-4-4 4 4-4 4']
+};
+const get=id=>document.getElementById(id);
+let session,preferences;
+try{preferences=JSON.parse(localStorage.getItem('gre-quiz-settings-v1'))}catch{}
 
-let session;
-// A star change keeps the active question set fixed, even in a starred-only quiz.
+// Star changes keep the active quiz, including unsubmitted guesses and filters.
 export function syncQuizStars(previous,next){
  if(session?.bank===previous)session.bank=next;
 }
+
+function explanation(item,esc,starButton){
+ const {mode,prompt,card}=item;
+ const definitions=item.options.map(({word,card:c})=>`<div class="answer-meaning">
+  <div><b>${esc(word)}</b> <span lang="ko">${esc(c.ko)}</span><p>${esc(c.en)}</p></div>
+  ${starButton({word},c)}</div>`).join('');
+ if(mode==='classic')return `<p><b>${esc(card.word)}</b> · ${esc(card.ko)}</p><p>${esc(card.en)}</p>
+  <details><summary>Review choices</summary>${definitions}</details>`;
+ const pairs=item.pairs.map(([a,b])=>{
+  const source=item.options.find(o=>o.word===a).card;
+  return `<p class="answer-pair">${esc(a)} <span>≈</span> ${esc(b)}</p>`+
+   (prompt?'':`<p class="pair-gloss">${esc(source.en)} · <span lang="ko">${esc(source.ko)}</span></p>`);
+ }).join('');
+ let reason='';
+ if(prompt){
+  reason=prompt.clue?`<p>“${esc(prompt.clue)}” points to this meaning.</p>`:
+   `<p>${esc(card.example)}</p><p lang="ko">${esc(prompt.translation||'')}</p>`;
+  reason+=`<p>${esc(card.en)} · ${esc(card.ko)}</p>`;
+  if(item.trap){
+   const other=item.options.find(o=>o.word===item.trap[0]).card;
+   reason+=`<p class="help">The other pair, ${esc(item.trap.join(' / '))}, means “${esc(other.en)}”.</p>`;
+  }
+ }
+ return `${pairs}${reason}<details><summary>All six meanings</summary>${definitions}</details>`;
+}
+
 export function quizPage(bank,setPage,esc,scope,stars,starButton=()=>''){
- const get=id=>document.getElementById(id);
- if(session&&session.bank===bank)return question();
+ if(session?.bank===bank)return question();
  session=null;
+ if(preferences?.scope!==undefined){scope=preferences.scope;stars=preferences.stars}
  const cards=quizCards(bank,scope,stars);
- const pool=new Set(cards.map(c=>c.en.trim().toLowerCase())).size>=4?cards:bank;
- const available=new Set(pool.map(c=>c.en.trim().toLowerCase()).filter(Boolean)).size;
- const enabled=cards.length>0&&available>=2;
- setPage(`<p class="eyebrow">Test your recall</p><h1>Quiz</h1>
- ${picker('Quiz collection',scope,stars)}
- <section class="hero quiz-start"><p class="eyebrow">English meanings</p><div class="count">${cards.length}</div>
- <p>${cards.length?'words in random order':'No saved words with English definitions in this selection.'}</p>
- <button class="primary full" id="start-quiz" ${enabled?'':'disabled'}>Start quiz</button></section>
- <p class="muted">${!enabled?'Save words with at least two different definitions to play. ':''}Quiz scores are separate from your review schedule.</p>
- <button class="secondary full" data-go="groups">Import GregMat groups</button>`);
- bindPicker(bank,scope,stars,(s,f)=>quizPage(bank,setPage,esc,s,f,starButton));
- get('start-quiz').onclick=()=>start(cards);
- function start(items,source={bank,scope,stars,pool}){
-  session={bank:source.bank,scope:source.scope,stars:source.stars,pool:source.pool,
-   items:shuffle([...items]),i:0,missed:[],answers:new Map(),options:new Map()};
+ const pool=createPool(bank,cards);
+ let mode=Object.hasOwn(modes,preferences?.mode)?preferences.mode:bank.length>=6?'blind':'classic';
+ let size=[5,10,20,0].includes(preferences?.size)?preferences.size:10;
+ function remember(){
+  preferences={scope,stars,mode,size};
+  try{localStorage.setItem('gre-quiz-settings-v1',JSON.stringify(preferences))}catch{}
+ }
+ function setup(){
+  const count=mode==='sentence'?pool.sentences.size:mode==='blind'?pool.partners.size:cards.length;
+  const total=cards.length+pool.others.length;
+  const ready=count>0&&total>=2;
+  const info=!cards.length?'Choose a group with saved words and English definitions.':
+   !count?'No suitable synonym pairs here. Try a wider selection or Classic.':
+   total<2?'Save more words to create answer choices.':'';
+  setPage(`<h1>Quiz</h1>${picker('Quiz collection',scope,stars)}
+   <div class="quiz-modes" role="group" aria-label="Quiz mode">${Object.entries(modes).map(([id,[name,,icon]])=>
+    `<button id="mode-${id}" aria-pressed="${mode===id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icon}"/></svg>${name}</button>`).join('')}</div>
+   <section class="hero quiz-launch">
+    <p class="eyebrow">${cards.length} selected ${cards.length===1?'word':'words'}</p>
+    <p>${modes[mode][1]}</p>
+    <div class="quiz-length" role="group" aria-label="Maximum questions">${[5,10,20,0].map(n=>`<button id="size-${n}" aria-pressed="${size===n}">${n||'All'}</button>`).join('')}</div>
+    <button class="primary full" id="start-quiz" ${ready?'':'disabled'}>Start quiz</button>
+   </section>
+   <p id="quiz-status" role="status">${info}</p>
+   <p class="help">Up to ${Math.min(size||count,count)} questions. Targets come from your selection. Other choices may come from your bank. ${mode==='classic'?'':'Saved synonyms come first. Unsaved ones are included only when needed.'}</p>
+   <p class="help">Quizzes don’t change your review schedule.</p>
+   <button class="secondary full" data-go="groups">Import GregMat groups</button>`);
+  bindPicker(bank,scope,stars,(s,f)=>{scope=s;stars=f;remember();quizPage(bank,setPage,esc,s,f,starButton)});
+  for(const id of Object.keys(modes))get('mode-'+id).onclick=()=>{mode=id;remember();setup()};
+  for(const n of [5,10,20,0])get('size-'+n).onclick=()=>{size=n;remember();setup()};
+  get('start-quiz').onclick=()=>{
+   const items=buildQuiz(pool,mode,size||Infinity);
+   if(!items.length){
+    get('quiz-status').textContent='Too few distinct choices to make a fair question. Try Classic or save more words.';
+    return;
+   }
+   remember();start(items);
+  };
+ }
+ setup();
+ function start(items){
+  session={bank,scope:preferences.scope,stars:preferences.stars,items,i:0,answers:new Map(),drafts:new Map()};
   question();
  }
  function question(){
-  const q=session,card=q.items[q.i];
-  if(!card)return finish(q);
-  const answer=card.en.trim();
-  if(!q.options.has(q.i))q.options.set(q.i,choices(card,q.pool));
-  const options=q.options.get(q.i),selected=q.answers.get(q.i);
-  const done=q.answers.has(q.i),last=q.i===q.items.length-1;
+  const q=session,item=q.items[q.i];
+  if(!item)return finish(q);
+  const {card,options,mode:type}=item;
+  const classic=type==='classic',blind=type==='blind';
+  const selected=q.answers.get(q.i),done=!!selected,last=q.i===q.items.length-1;
   const remaining=q.items.length-q.answers.size;
-  const nextLabel=!last?'Next':!remaining?'See results':'Unanswered ('+remaining+')';
+  const nextLabel=!last?'Next':!remaining||(!done&&remaining===1)?'See results':'Unanswered ('+remaining+')';
+  let draft=q.drafts.get(q.i)||[];
+  const label=selected?.result==='perfect'?(classic?'Correct':'Perfect'):selected?.result==='incomplete'?'Incomplete':'Incorrect';
+  function classicView(){
+   return `<div class="row quiz-word"><h1>${esc(card.word)}</h1>${starButton(card)}</div><p class="muted">Which meaning fits?</p>
+    <div class="stack">${options.map(({word,card:c},i)=>{
+     const mark=done?(word===card.word?'correct':selected.word===word?'incorrect':''):'';
+     return `<button class="quiz-option ${mark}" data-option="${i}" ${done?'disabled':''}>${mark==='correct'?'✓ ':mark?'✕ ':''}${esc(c.en.trim())}</button>`;
+    }).join('')}</div>`;
+  }
+  function pairView(){
+   return `<p class="eyebrow">${modes[type][0]}</p>
+    ${blind?'<h2>Match all synonyms</h2><p class="help">Tap two words to pair them. Tap either again to undo.</p>':
+     `<p class="quiz-sentence">${esc(item.prompt.text).replace('___','<span aria-label="blank">_____</span>')}</p><p class="help">Choose two words that give the same meaning.</p>`}
+    <div class="pair-grid">${options.map(({word,card:c},i)=>`
+     <div class="pair-tile"><button class="pair-word" id="pick-${i}" ${done?'disabled':''}><span></span>${esc(word)}</button>${starButton({word},c)}</div>`).join('')}</div>`;
+  }
   setPage(`<div class="quiz-bar"><div class="row"><div><strong>Question ${q.i+1} of ${q.items.length}</strong>
    <small>${q.answers.size} answered</small></div>
    <button id="quit-quiz"><span aria-hidden="true">×</span> End quiz</button></div>
    <progress aria-label="Questions answered" class="quiz-progress" max="${q.items.length}" value="${q.answers.size}"></progress></div>
-  <div class="row quiz-word"><h1>${esc(card.word)}</h1>${starButton(card)}</div><p class="muted">Which meaning fits?</p>
-  <div class="stack">${options.map((text,i)=>'<button class="quiz-option '+(done?(text===answer?'correct':selected===i?'incorrect':''):'')+'" data-option="'+i+'" '+(done?'disabled':'')+'>'+ (done&&text===answer?'✓ ':done&&selected===i?'✕ ':'')+esc(text)+'</button>').join('')}</div>
-  ${done?'<section class="quiz-feedback" role="status"><strong>'+(options[selected]===answer?'Correct':'Correct answer · '+esc(answer))+'</strong><p>'+esc(card.ko)+'</p></section>':''}
-  <div class="quiz-nav"><button class="secondary" id="quiz-prev" ${q.i===0?'disabled':''}>Previous</button>
-  <button class="primary" id="quiz-next" ${last&&!done&&remaining===1?'disabled':''}>${last&&!done&&remaining===1?'See results':nextLabel}</button></div>
-  ${!remaining&&!last?'<button id="quiz-results" class="collection-link full">See results</button>':''}`);
+   ${classic?classicView():pairView()}
+   ${done?`<section id="quiz-feedback" class="quiz-feedback ${selected.result}" role="status"><strong>${label}</strong>${explanation(item,esc,starButton)}</section>`:''}
+   <div class="quiz-nav ${!classic&&!done?'quiz-submit-nav':''}"><button class="secondary" id="quiz-prev" ${q.i===0?'disabled':''}>Previous</button>
+   ${classic||done?'':'<button class="primary" id="submit-match">Submit</button>'}
+   <button class="${classic||done?'primary':'secondary'}" id="quiz-next" ${last&&!done&&remaining===1?'disabled':''}>${nextLabel}</button></div>
+   ${!remaining&&!last?'<button id="quiz-results" class="collection-link full">See results</button>':''}`);
   get('quit-quiz').onclick=()=>{
-   if(!q.answers.size||confirm('End this quiz and discard your answers?')){
+   if((!q.answers.size&&![...q.drafts.values()].some(d=>d.length))||confirm('End this quiz and discard your answers?')){
     session=null;quizPage(bank,setPage,esc,q.scope,q.stars,starButton);
    }
   };
@@ -83,23 +137,51 @@ export function quizPage(bank,setPage,esc,scope,stars,starButton=()=>''){
    else move(q.i+1);
   };
   if(get('quiz-results'))get('quiz-results').onclick=()=>move(q.items.length);
-  if(!done)for(const b of document.querySelectorAll('[data-option]'))b.onclick=()=>{
-   if(q.answers.has(q.i))return;
-   const picked=+b.dataset.option;
-   q.answers.set(q.i,picked);
-   if(options[picked]!==answer)q.missed.push(card);
+  function submit(selection){
+   if(q.answers.has(q.i)||item!==q.items[q.i])return;
+   q.answers.set(q.i,{result:evaluate(item,selection),word:classic?selection:null});
    question();
    get('quiz-next').focus({preventScroll:true});
-  };
+   get('quiz-feedback').scrollIntoView?.({block:'nearest'});
+  }
+  if(classic){
+   if(!done)for(const b of document.querySelectorAll('[data-option]'))b.onclick=()=>submit(options[+b.dataset.option].word);
+   return;
+  }
+  function paint(){
+   options.forEach(({word},i)=>{
+    const b=get('pick-'+i);
+    const group=blind?draft.findIndex(pair=>pair.includes(word)):draft.indexOf(word);
+    const pending=blind&&draft[group]?.length===1;
+    const mark=group<0?'':pending?'•':blind?String(group+1):'✓';
+    b.parentElement.dataset.pair=group<0?'':pending?'pending':blind?mark:'1';
+    b.setAttribute('aria-pressed',String(group>=0));
+    b.setAttribute('aria-label',word+(pending?', select a partner':blind&&mark?', pair '+mark:''));
+    b.firstElementChild.textContent=mark;
+   });
+   if(!done){
+    get('submit-match').disabled=blind?!draft.length||draft.some(p=>p.length!==2):draft.length!==2;
+    if(!blind)options.forEach(({word},i)=>{get('pick-'+i).disabled=draft.length===2&&!draft.includes(word)});
+   }
+  }
+  paint();
+  if(!done){
+   options.forEach(({word},i)=>get('pick-'+i).onclick=()=>{
+    draft=selectWord(item,draft,word);
+    q.drafts.set(q.i,draft);paint();
+   });
+   get('submit-match').onclick=()=>submit(draft);
+  }
  }
  function finish(q){
-  const score=q.items.length-q.missed.length;
+  const missed=q.items.filter((_,i)=>q.answers.get(i)?.result!=='perfect');
+  const score=q.items.length-missed.length;
   setPage(`<p class="eyebrow">${groupLabel(q.scope,q.stars)}</p><h1>Quiz complete</h1>
-  <section class="hero"><p class="eyebrow">Correct answers</p><div class="count">${score} / ${q.items.length}</div>
-  ${q.missed.length?'<button class="primary full" id="retry-quiz">Retry missed words · '+q.missed.length+'</button>':'<p>Every answer correct!</p>'}</section>
-  <button class="secondary full" id="new-quiz">New quiz</button>
-  ${q.missed.map(c=>'<article class="card"><div class="row quiz-word"><h2>'+esc(c.word)+'</h2>'+starButton(c)+'</div>'+esc(c.en)+'<p class="muted">'+esc(c.ko)+'</p></article>').join('')}`);
-  if(q.missed.length)get('retry-quiz').onclick=()=>start(q.missed,q);
+   <section class="hero"><p class="eyebrow">Correct answers</p><div class="count">${score} / ${q.items.length}</div>
+   ${missed.length?'<button class="primary full" id="retry-quiz">Retry missed · '+missed.length+'</button>':'<p>Every answer correct!</p>'}</section>
+   <button class="secondary full" id="new-quiz">New quiz</button>
+   ${missed.map(item=>`<article class="card"><p class="eyebrow">${modes[item.mode][0]}</p>${explanation(item,esc,starButton)}</article>`).join('')}`);
+  if(missed.length)get('retry-quiz').onclick=()=>start(shuffle(missed.map(item=>({...item,options:shuffle([...item.options])}))));
   get('new-quiz').onclick=()=>{session=null;quizPage(bank,setPage,esc,q.scope,q.stars,starButton)};
  }
 }
