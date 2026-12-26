@@ -122,6 +122,10 @@ label{font-size:14px}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
 #complete-bank{margin-top:12px}
 #search-count{font-size:13px;margin:14px 2px 6px}
+.bank-results-bar{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.bank-results-bar:has(#remove-stars:not([hidden])){margin:10px 0}
+.bank-results-bar:has(#remove-stars:not([hidden])) #search-count{margin-block:0}
+#remove-stars{flex-shrink:0;font-size:14px;font-weight:600;min-height:44px;padding:9px 12px}
 #manual details{margin:0 0 16px;padding:12px 0 0}
 #manual textarea{min-height:108px;display:block}
 #context{margin-top:10px}

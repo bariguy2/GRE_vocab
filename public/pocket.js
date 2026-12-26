@@ -38,7 +38,7 @@ function startReview(words){
  session=createReviewSession(words);
  review();
 }
-import {normalizeWord,schedule,createReviewSession,validCard,needsDetails,mergeDetails,appendNewCards,planWordBatch,toggleStar} from './core.js';
+import {normalizeWord,schedule,createReviewSession,validCard,needsDetails,mergeDetails,appendNewCards,planWordBatch,toggleStar,removeStars} from './core.js';
 const $=s=>document.querySelector(s), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KEY='gre-pocket-bank-v1';let bank=[],tab='home',session,drafts=[],busy=false,loadError=false;
 try{const v=JSON.parse(localStorage.getItem(KEY)||'[]');if(!Array.isArray(v)||!v.every(validCard))throw Error();bank=v;}catch{loadError=true;}
@@ -204,11 +204,38 @@ function changeStar(word){
 
 function bankPage(){
  const {scope:selectedGroup,stars:starredOnly}=selection();
- setPage(`<p class="eyebrow">${bank.length.toLocaleString('en-US')} saved words</p><h1>Word bank</h1>${groupPicker()}${bank.some(needsDetails)?'<button class="primary full" id="complete-bank">Add missing details & memory tips</button><p class="help">Fill saved entries with AI. Your notes, synonyms and review history are preserved.</p>':''}<label class="sr-only" for="search">Find a word or meaning</label><div class="search-field"><input id="search" type="search" placeholder="Find a word or meaning" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" id="clear-search" aria-label="Clear search" title="Clear search" hidden><span aria-hidden="true">×</span></button></div><p id="search-count" class="help" role="status" aria-live="polite"></p><div id="results" class="list"></div><button class="secondary full" id="more-results" hidden>Show more words</button>`);
+ setPage(`<p class="eyebrow">${bank.length.toLocaleString('en-US')} saved words</p><h1>Word bank</h1>${groupPicker()}${bank.some(needsDetails)?'<button class="primary full" id="complete-bank">Add missing details & memory tips</button><p class="help">Fill saved entries with AI. Your notes, synonyms and review history are preserved.</p>':''}<label class="sr-only" for="search">Find a word or meaning</label><div class="search-field"><input id="search" type="search" placeholder="Find a word or meaning" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" id="clear-search" aria-label="Clear search" title="Clear search" hidden><span aria-hidden="true">×</span></button></div><div class="bank-results-bar"><p id="search-count" class="help" role="status" aria-live="polite"></p>
+  ${starredOnly?'<button type="button" id="remove-stars" class="danger" hidden>Remove all stars</button>':''}
+ </div><div id="results" class="list"></div><button class="secondary full" id="more-results" hidden>Show more words</button>`);
  const input=$('#search'),clear=$('#clear-search'),results=$('#results'),count=$('#search-count'),more=$('#more-results');
- const index=bankIndex();let limit=60,composing=false,matches=[];
+ const remove=$('#remove-stars');
+ let limit=60,composing=false,matches=[];
  const paint=()=>{if(!input.isConnected)return;const visible=matches.slice(0,limit);results.innerHTML=visible.length?visible.map(row).join(''):bank.length?'<p class="muted">'+(starredOnly?'No starred words match. Turn off the filter and tap ☆ next to a word.':'No matching words.')+'</p>':empty();count.textContent=matches.length?(visible.length===matches.length?matches.length+(matches.length===1?' word':' words'):'Showing '+visible.length+' of '+matches.length+' words'):'';more.hidden=limit>=matches.length;};
- const filter=(pageSize=60)=>{if(!input.isConnected)return;searchFrame=0;limit=pageSize;clear.hidden=input.value.length===0;matches=searchBank(index,input.value,selectedGroup,starredOnly);paint();};
+ const filter=(pageSize=60)=>{
+  if(!input.isConnected)return;
+  searchFrame=0;limit=pageSize;clear.hidden=input.value.length===0;
+  matches=searchBank(bankIndex(),input.value,selectedGroup,starredOnly);
+  if(remove)remove.hidden=!matches.length;
+  paint();
+ };
+ if(remove)remove.onclick=()=>{
+  if(busy||composing)return;
+  // Include every matching page and honor search text typed just before the tap.
+  cancelAnimationFrame(searchFrame);
+  filter(limit);
+  if(!matches.length)return;
+  const n=matches.length,filtered=selectedGroup||input.value.trim();
+  const scope=filtered?'matching words':'words in your bank';
+  const question=n===1?'Remove the star from “'+matches[0].word+'”?':'Remove stars from all '+n+' '+scope+'?';
+  if(!confirm(question+'\n\nYour words, notes and review progress will stay saved.'))return;
+  try{
+   const before=bank;
+   save(removeStars(bank,matches));
+   syncQuizStars(before,bank);
+   filter();
+   notice(n===1?'Removed 1 star.':'Removed '+n+' stars.');
+  }catch(e){notice(e.message)}
+ };
  const scheduleFilter=()=>{clear.hidden=input.value.length===0;cancelAnimationFrame(searchFrame);if(!composing)searchFrame=requestAnimationFrame(()=>filter());};
  input.oninput=scheduleFilter;input.onsearch=scheduleFilter;
  input.oncompositionstart=()=>{composing=true;cancelAnimationFrame(searchFrame);};

@@ -29,6 +29,10 @@ export function createReviewSession(words,random=Math.random){
 export function schedule(card,grade,now=Date.now()){if(!['again','good','easy'].includes(grade))throw Error('Invalid grade');const interval=grade==='again'?0:grade==='easy'?Math.max(4,Math.round((card.interval||1)*3.2)):Math.max(1,Math.round((card.interval||0)*2.4));return {...card,interval,due:now+(grade==='again'?600000:interval*DAY),reviews:(card.reviews||0)+1,lastReview:now};}
 export function normalizeWord(v){return String(v).trim().toLowerCase().replace(/[’‘]/g,"'").replace(/\s+/g,' ');}
 export function toggleStar(card){return {...card,starred:card.starred!==true};}
+export function removeStars(bank,matches){
+ const targets=new Set(matches);
+ return bank.map(card=>card.starred===true&&targets.has(card)?{...card,starred:false}:card);
+}
 export function validCard(c){return c&&(c.memoryTip===undefined||typeof c.memoryTip==='string')&&typeof c.word==='string'&&c.word.length>0&&c.word.length<100&&['ko','en','example','translation','breakdown','pos','note','question'].every(k=>typeof c[k]==='string')&&['synonyms','antonyms'].every(k=>Array.isArray(c[k])&&c[k].every(v=>typeof v==='string'))&&Number.isFinite(c.due)&&Number.isFinite(c.interval)&&Number.isFinite(c.reviews)&&c.interval>=0&&c.reviews>=0;}
 
 export function needsDetails(c){return ['en','example','translation','breakdown','memoryTip'].some(k=>!c[k]?.trim());}

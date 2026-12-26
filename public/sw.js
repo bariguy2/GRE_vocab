@@ -1,4 +1,4 @@
-const CACHE='gre-pocket-v34';
+const CACHE='gre-pocket-v35';
 const SHELL=['/study.html','/pocket.css','/pocket.js','/listen.js','/listen-worker.js','/playlist.js','/group-picker.js','/quiz.js','/voice.js','/core.js','/search.js','/generation.js','/gregmat-groups.js','/collection.js','/study-art.svg','/icon.svg','/manifest.webmanifest'];
 SHELL.push('/quiz-engine.js','/quiz-prompts.js','/theme.js');
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()));});
